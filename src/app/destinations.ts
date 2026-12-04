@@ -302,7 +302,9 @@ export async function attach(h: Host, engine: SyncEngineImpl, r: DestRecord): Pr
     label: r.label,
     paused: r.paused === true,
     sealed: r.sealed === true,
-    ...(r.sealed ? { keyring: keyringFor(h, r.id) } : {}),
+    // Every destination gets its keyring, not only those recorded as sealed: one added by hand on a new device
+    // may turn out sealed (the engine finds its key files), and then the passphrase must have somewhere to go.
+    keyring: keyringFor(h, r.id),
   })
   return true
 }
