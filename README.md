@@ -48,7 +48,8 @@ reports a library as protected only when everything is confirmed on at least one
 Each provider uses your own app or bucket credentials, kept only on the device. A destination can be
 sealed with a passphrase, either the app password or a separate one (*Settings > Security*): objects are then
 encrypted on the device with AES-256-GCM before upload. Without the passphrase on a new device, nothing can be
-read or uploaded there; there is no recovery key. Changing the app password adds a key file for the new one, and
+read or uploaded there; there is no recovery key. The passphrase key is derived with Argon2id (64 MiB, through
+[pqbox](https://github.com/maxgfr/pqbox), in a Web Worker) or, for key files written by earlier versions, PBKDF2. Changing the app password adds a key file for the new one, and
 the old password keeps opening the older key file. Objects are never rewritten or
 deleted on a destination; the format is specified in [docs/sync-format.md](docs/sync-format.md).
 
@@ -105,6 +106,23 @@ The cards, quiz and study sheet answers show what they ran with in one line (« 
 Biology »), unfolding into their options (topic, number, detail, sources, pasted text) with « Run again ». The
 former `#/generate`, `#/quiz` and `#/understand` links open the chat on that action, in the course or section
 they name. A term selected in a study sheet of the chat can be asked about there.
+
+## Cryptography
+
+Passwords and passphrases go through [pqbox](https://github.com/maxgfr/pqbox) (Argon2id, version-2 key files). The
+rest is listed here with why it does not:
+
+- **Sealed objects and data keys: AES-256-GCM (WebCrypto).** The format of every sealed object since the first
+  version (`docs/sync-format.md`); data keys stay non-extractable `CryptoKey`s that only WebCrypto can use, which
+  pqbox's byte keys cannot be. A 256-bit symmetric key is not weakened in a useful way by a quantum computer.
+- **Version-1 key files and the app password verifier: PBKDF2-SHA256, 600 000 iterations (WebCrypto).** Read for
+  as long as such files exist; new passphrases are still written in version 1 until every build in use reads
+  version 2 (`KEY_FILE_WRITE_VERSION`). The verifier never leaves the device.
+- **Content addresses: SHA-256** (`@noble/hashes`, WebCrypto); **Git blob ids and Anki checksums: SHA-1**, imposed
+  by those formats, never used for security.
+- **Nearby-device pairing: WebRTC DTLS** (the browser's), with HMAC-SHA-256 keyed by the pairing code over both
+  DTLS fingerprints.
+- **OAuth: PKCE `S256`**; transport: the browser's TLS.
 
 ## Anki
 

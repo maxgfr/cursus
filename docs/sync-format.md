@@ -14,6 +14,11 @@ rewritten; if the codec stops decoding them, the codec is wrong.
 files, sealing and key envelopes included, is unchanged. Version-1 objects are still read, never rewritten.
 Its frozen fixtures are in `tests/fixtures/v2`.
 
+**Key envelope version 2.** Key files (`keys/*.json`) may also be of version 2, which derives the passphrase key with
+Argon2id instead of PBKDF2 (see [Key envelope](#key-envelope-keyssha256json)). Data keys, sealed objects and every
+other key are unchanged; version-1 key files are still read and are never rewritten. A sealed destination written
+by the version-1 key file build is frozen in `tests/fixtures/sealed-v1`.
+
 ## Invariant
 
 No remote object is ever rewritten or deleted. The state of a library is the commutative, idempotent
@@ -146,7 +151,11 @@ rest      AES-256-GCM ciphertext of the plaintext object, 16-byte tag appended
 ### Key envelope (`keys/<sha256>.json`)
 
 The data key (DEK, 32 random bytes, AES-256-GCM) is wrapped by a key-encryption key (KEK) derived from
-the passphrase. The file body is `JSON.stringify` of:
+the passphrase. The file body is `JSON.stringify` of one of the versions below; the field `v` is the version.
+Readers switch on it and do not open a file of any other version: they keep it out of the known key files, report
+it ("a newer version of Cursus wrote key files here") and never rewrite or delete it.
+
+**Version 1** (PBKDF2):
 
 ```json
 {
@@ -160,9 +169,39 @@ the passphrase. The file body is `JSON.stringify` of:
 - KEK: PBKDF2 with HMAC-SHA-256 over the NFC-normalised passphrase, `iterations` from the file (600 000 when
   written by the app; tests use 1 000), output AES-256-GCM, usable only for wrap/unwrap.
 - Wrap: AES-GCM `wrapKey('raw')` with AAD `cursus/1|key|<keyId>`.
+
+**Version 2** (Argon2id, through [pqbox](https://github.com/maxgfr/pqbox)):
+
+```json
+{
+  "v": 2,
+  "keyId": "<16 lowercase hex>",
+  "kdf": { "alg": "Argon2id", "salt": "<base64, 16 bytes>" },
+  "wrap": { "alg": "AES-GCM", "iv": "<base64, 12 bytes>", "data": "<base64, 48 bytes: wrapped raw DEK + tag>" }
+}
+```
+
+- KEK: Argon2id (version 0x13, no secret, no associated data) over the UTF-8 bytes of the NFC-normalised
+  passphrase and the salt, with **m = 65 536 KiB (64 MiB), t = 3, p = 1, a 32-byte output**. These costs are
+  constants of version 2: they are not in the file, and a reader never takes costs from a file. Changing any of
+  them is a new version. Output imported as AES-256-GCM, usable only for wrap/unwrap.
+- Wrap: AES-GCM `wrapKey('raw')` with AAD `ctx("cursus/v2/kek", keyId)`, where
+  `ctx(label, f…) = UTF-8(label) | 0x00 | for each field: u32 big-endian length | field` (pqbox's context encoding)
+  and `keyId` is the UTF-8 of the key id.
+- The DEK wrapped is the same as in the version-1 file of that key id: whichever file opens it, every sealed
+  object opens.
+
+Common rules:
+
 - The file name is `keys/` + sha256 (hex) of the exact body bytes + `.json`; a file whose name does not
   match its body is ignored.
 - Key files form a union: changing the passphrase adds a new file for the same `keyId`; old files stay.
+- A reader tries version-2 files first. When a passphrase opens a key through a version-1 file only, the reader
+  adds a version-2 file for the same key and passphrase next to it (one new immutable file, uploaded like any key
+  file); the version-1 file stays, so a build that reads version 1 only keeps opening the destination.
+- New keys and new passphrases are still written as version-1 files (`KEY_FILE_WRITE_VERSION` in
+  `src/core/crypto/keyring.ts`), so that a device still on such a build can open them; a later release writes
+  version 2 instead.
 - Base64 is standard (RFC 4648, with padding).
 
 ### Sealing an existing destination
