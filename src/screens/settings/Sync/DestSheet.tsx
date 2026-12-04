@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Runtime } from '../../../app/workspaceContext.tsx'
+import { KdfError } from '../../../core/crypto/kdf'
 import type { SyncEngineImpl } from '../../../core/sync/engine'
 import type { SyncScheduler } from '../../../core/sync/scheduler'
 import type { EngineDestStatus } from '../../../core/sync/status'
@@ -44,7 +45,7 @@ export interface DestSheetProps {
 export function DestSheet({ rt, engine, scheduler, status: d, record, onClose, onChanged }: DestSheetProps) {
   const t = useT()
   const locale = useLocale()
-  const { busy, error, run } = useAction()
+  const { busy, error, setError, run } = useAction()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [report, setReport] = useState<{ tone: 'ok' | 'warn' | 'bad'; text: string; lines?: string[] } | null>(null)
   const [editing, setEditing] = useState(false)
@@ -112,11 +113,21 @@ export function DestSheet({ rt, engine, scheduler, status: d, record, onClose, o
       onChanged()
     })
 
+  // A wrong passphrase, key files of a newer version and a device that cannot run the KDF each say so: none of them
+  // changes anything, and none of them is a reason to remove the destination.
   const unlock = () =>
     run('unlock', async () => {
-      const n = await keyringFor(rt, d.id).unlock(passphrase)
+      const ring = keyringFor(rt, d.id)
+      let n: number
+      try {
+        n = await ring.unlock(passphrase)
+      } catch (e) {
+        if (!(e instanceof KdfError)) throw e
+        setPassphrase('')
+        return setError(t('sync.passphraseKdf'))
+      }
       setPassphrase('')
-      if (n === 0) throw new Error(t('sync.passphraseWrong'))
+      if (n === 0) return setError(t((await ring.unreadable()) > 0 ? 'sync.passphraseNewer' : 'sync.passphraseWrong'))
       await syncNow(rt, engine, scheduler)
     })
 

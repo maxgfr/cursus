@@ -94,6 +94,10 @@ export const sync = {
   editKeys: 'Changer les clés',
   unlock: 'Déverrouiller',
   passphraseWrong: 'Cette phrase secrète n’ouvre pas cette sauvegarde.',
+  passphraseNewer:
+    'Cette phrase secrète n’ouvre aucun des fichiers de clé que cette version sait lire, et la sauvegarde en contient d’une version plus récente de Cursus. Mettez l’application à jour (fermez-la puis rouvrez-la), puis déverrouillez à nouveau. Rien n’a été modifié.',
+  passphraseKdf:
+    'Cet appareil n’a pas pu vérifier la phrase secrète (souvent faute de mémoire). Rien n’a été modifié : fermez d’autres applications ou onglets, puis réessayez.',
   remove: 'Retirer de cet appareil',
   removeBody: 'Cet appareil cesse de s’y synchroniser. Rien n’est supprimé sur la sauvegarde.',
   removeConfirm: 'Retirer',

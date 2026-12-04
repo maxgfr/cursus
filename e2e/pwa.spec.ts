@@ -69,6 +69,9 @@ test('the manifest is installable and relative to the base', async ({ page, requ
   expect(csp).toMatch(/connect-src [^;]*http:\/\/localhost:\*/)
   expect(csp).toMatch(/connect-src [^;]*http:\/\/127\.0\.0\.1:\*/)
   expect(csp).not.toContain("'unsafe-inline' 'wasm-unsafe-eval'")
+  // pqbox's WebAssembly (Argon2id of key files) runs in a same-origin module worker.
+  expect(csp).toMatch(/script-src [^;]*'wasm-unsafe-eval'/)
+  expect(csp).toMatch(/worker-src [^;]*'self'/)
 })
 
 test('a .cursus file opened with the app is merged into the library, and the result is told', async ({
