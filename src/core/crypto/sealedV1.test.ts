@@ -9,6 +9,7 @@ import { memoryStore } from '../storage/memoryStore'
 import { secretsVault } from '../storage/secrets'
 import { device, world } from '../sync/harness.test'
 import { hashMatches } from '../sync/verify'
+import { argon2id } from './argon2id'
 import { createKeyring, type DestinationKeyring, type KeyFile } from './keyring'
 import { createSealer } from './sealer'
 
@@ -70,7 +71,7 @@ describe('sealed destination written by the version-1 build (frozen fixtures)', 
   for (const [name, make] of [
     [
       'this build',
-      (destId: string) => createKeyring({ secrets: secretsVault(memoryStore()), destId, rng: seededRng(3) }),
+      (destId: string) => createKeyring({ secrets: secretsVault(memoryStore()), destId, rng: seededRng(3), argon2id }),
     ],
     [
       'the version-1 build',
@@ -94,7 +95,7 @@ describe('sealed destination written by the version-1 build (frozen fixtures)', 
     const w = world(11)
     const remote = remoteOf(w, 'fixture')
     const d = await device(11, w.clock, { sealer: createSealer(seededRng(12)) })
-    const ring = createKeyring({ secrets: secretsVault(d.store), destId: 'fixture', rng: seededRng(13) })
+    const ring = createKeyring({ secrets: secretsVault(d.store), destId: 'fixture', rng: seededRng(13), argon2id })
     const id = d.engine.addDest({ remote, id: 'fixture', sealed: true, keyring: ring })
     await d.engine.round(id)
     // Locked: the engine learned the key files and asks for the passphrase, nothing was sent or taken.

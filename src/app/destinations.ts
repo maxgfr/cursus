@@ -2,6 +2,7 @@ import { EnvelopeError } from '../core/contracts/errors'
 import type { LocalLog } from '../core/contracts/log'
 import type { Clock, LocalStore, Rng } from '../core/contracts/ports'
 import type { Key, RemoteStore } from '../core/contracts/remote'
+import { connectArgon2id } from '../core/crypto/kdfWorker'
 import { createKeyring, type DestinationKeyring } from '../core/crypto/keyring'
 import { createSealer } from '../core/crypto/sealer'
 import { type Secrets, secretsVault } from '../core/storage/secrets'
@@ -154,6 +155,12 @@ export async function takeDraft(h: Host, state: string): Promise<DestDraft | und
 
 const keyrings = new WeakMap<LocalStore, Map<string, DestinationKeyring>>()
 
+/** Argon2id of version-2 key files, in a Web Worker started on demand (pqbox's WebAssembly stays out of the page). */
+const workerArgon2id = connectArgon2id(
+  () =>
+    new Worker(new URL('../workers/argon2id.worker.ts', import.meta.url), { type: 'module', name: 'cursus-argon2id' }),
+)
+
 /** One keyring per sealed destination for the page's lifetime (unlocked keys stay in the vault). */
 export function keyringFor(h: Host, destId: string): DestinationKeyring {
   let rings = keyrings.get(h.store)
@@ -163,7 +170,7 @@ export function keyringFor(h: Host, destId: string): DestinationKeyring {
   }
   let k = rings.get(destId)
   if (!k) {
-    k = createKeyring({ secrets: vault(h), destId, rng: h.rng })
+    k = createKeyring({ secrets: vault(h), destId, rng: h.rng, argon2id: workerArgon2id })
     rings.set(destId, k)
   }
   return k

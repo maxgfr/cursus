@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import * as Y from 'yjs'
 import { RemoteError } from '../contracts/errors'
 import type { Key, RemoteStore } from '../contracts/remote'
+import { argon2id } from '../crypto/argon2id'
 import { createKeyring } from '../crypto/keyring'
 import { createSealer, isSealed } from '../crypto/sealer'
 import { blobKey, bmanKey, codec, encode, parseKey, sha256Hex } from '../log/codec'
@@ -942,7 +943,13 @@ test('a damaged plaintext marker is put back, so devices that were not told can 
 describe('key envelopes are a synced set', () => {
   async function sealedDevice(w: ReturnType<typeof world>) {
     const a = await device(1, w.clock, { sealer: createSealer(seededRng(5)) })
-    const ring = createKeyring({ secrets: secretsVault(a.store), destId: 'd1', rng: seededRng(6), iterations: 1000 })
+    const ring = createKeyring({
+      secrets: secretsVault(a.store),
+      destId: 'd1',
+      rng: seededRng(6),
+      iterations: 1000,
+      argon2id,
+    })
     const file = await ring.create('correct horse')
     const puts: Key[] = []
     const inner = faultyRemote(w.remote())
