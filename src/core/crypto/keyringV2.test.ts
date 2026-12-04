@@ -282,6 +282,28 @@ describe('mixed versions: a device still on the version-1 build', () => {
     }
   }, 60_000)
 
+  test('in another tab of the same device (same storage) it keeps working after this build migrated', async () => {
+    const secrets = secretsVault(memoryStore())
+    const ring = newRing({ secrets })
+    await ring.learn(sealedV1KeyFiles())
+    expect(await ring.unlock(FIRST)).toBe(1)
+    const known = await ring.files()
+    expect(v2Of(known)).toHaveLength(1)
+    // The earlier build reads the same `secrets` store: it lists the version-2 file (and so uploads it unchanged),
+    // gives it no key id, and unlocks through the version-1 files.
+    const old = v1Keyring({ secrets, destId: 'fixture', rng: seededRng(15) })
+    expect((await old.files()).map((f) => f.key)).toEqual(known.map((f) => f.key))
+    expect(known.map((f) => old.keyIdOf(f))).toEqual([KEY_ID, KEY_ID, null])
+    await old.lock()
+    expect(await old.unlock(SECOND)).toBe(1)
+    expect(await opensEverything(old)).toBe(5)
+    const changed = await old.changePassphrase(SECOND, 'set in the older tab')
+    expect(parseEnvelope(changed)?.v).toBe(1)
+    // And this build reads what the older tab wrote.
+    await ring.lock()
+    expect(await ring.unlock('set in the older tab')).toBe(1)
+  }, 60_000)
+
   test('opens a destination this build creates, and a passphrase this build sets (version 1 still written)', async () => {
     const ring = newRing()
     const made = await ring.create('created by the new build')
