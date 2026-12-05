@@ -134,6 +134,30 @@ function checkCloze(kind: 'basic' | 'cloze', front: string): void {
   if (kind === 'cloze' && !HAS_CLOZE.test(front)) throw new DraftInputError('a cloze question needs {{c1::…}}')
 }
 
+/**
+ * The fields of a draft every reader relies on, as they read when an overwrite is only half merged.
+ *
+ * Devices' segments arrive independently (an upload the provider lost comes back later), and Yjs applies the
+ * deletion of an overwritten key as soon as it arrives, while the new value waits for the writer's earlier
+ * updates: until they arrive, a key edited elsewhere is absent. A missing question reads as the one proposed
+ * (written once, with the draft, never edited), a missing answer as empty, and a missing kind or type from the
+ * question. Read only: nothing is written back, and the key reads as stored once the update arrives.
+ */
+type ReadFields = Pick<DraftRecord, 'front' | 'back' | 'proposed' | 'kind' | 'type'>
+function readable(r: Partial<ReadFields>): ReadFields {
+  const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+  const front = text(r.front) ?? text(r.proposed) ?? ''
+  // Only an absent key falls back: a value this version does not know reads as stored, as before.
+  const kind = r.kind ?? (HAS_CLOZE.test(front) ? 'cloze' : 'basic')
+  return {
+    front,
+    back: text(r.back) ?? '',
+    proposed: text(r.proposed) ?? front,
+    kind,
+    type: r.type ?? (kind === 'cloze' ? 'cloze' : 'qa'),
+  }
+}
+
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 /** A draft's group: its source, or the chat's suggestions for its course. */
 const groupKey = (d: Pick<DraftFields, 'sourceId' | 'courseId'>): string =>
@@ -311,7 +335,7 @@ export class DraftRepo {
   private withStatus(r: DraftRecord): Draft {
     const memo = this.derived.get(r)
     if (memo) return memo
-    const d: Draft = { ...r, status: draftStatus(r) }
+    const d: Draft = { ...r, ...readable(r), status: draftStatus(r) }
     this.derived.set(r, d)
     return d
   }

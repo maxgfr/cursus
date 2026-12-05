@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 import fc from 'fast-check'
-import { type Simulation, sectionSimulationArb, sessionSimulationArb, simulate, simulationArb } from './actions'
+import {
+  draftSimulationArb,
+  type Simulation,
+  sectionSimulationArb,
+  sessionSimulationArb,
+  simulate,
+  simulationArb,
+} from './actions'
 
 /** Seeds that once failed a simulation property, replayed exactly (seed + shrink path) on the same arbitrary. */
 const PINNED: { seed: number; path: string; why: string; arb?: fc.Arbitrary<Simulation> }[] = [
@@ -35,6 +42,12 @@ const PINNED: { seed: number; path: string; why: string; arb?: fc.Arbitrary<Simu
     path: '142:31:31:31:31:31:33:33:43:38:38:38:38:38:38:38:38:43:43:43:43:43:43:44:44:45:44:44:44:45:45:52:50:50:52:52:52:52:52:52:52:52:52:57:61:61:61:61:1:59:60:60:60:60:60:61:61:66:66:66:66:66:66:66:81:11:14:18:1:19:19:18:18:20:20:20:21:20:20:20:20:25:25:25:25:25:26:30:30:30:30:30:34:33:33:35:35:35:39:68:68:41:41:41:41:41:54:54:56:56:70:26:36:1:1:15:17:21:25:16:15:0:4:4:4:4:9:9:9:13:19:19:19:19:19:20:19:19:19:19:19:19:19:19:19:13',
     why: 'a review voided as another, same card, time and rating, merged: the cached replay named the voided one (I13)',
     arb: sessionSimulationArb,
+  },
+  {
+    seed: 1128388530,
+    path: '149:3:0:3:4:3:0:0:1:0:0:1:0:1:1:1:1:1:1:3:1:2:7:6:6:6:6:6:6:6:6:15:16:16:17:16:16:17:0:3:2:2:0:4:5:2:0:18:22:21:26:25:25:27:25:0:21:26:26:26:26:26:26:26:30:35:36:36:37:41:41:43:42:42:45:45:45:45:45:48:48:49:49:49:51:51:52:53:53:48:48:48:48:48:48:48:48:48:48:0:39:33:33:33:33:33:33:33',
+    why: 'a draft edit merged before the lost upload that preceded it: the draft read no question, accepting it threw (I14)',
+    arb: draftSimulationArb,
   },
 ]
 

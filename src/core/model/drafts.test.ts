@@ -452,4 +452,62 @@ describe('drafts converge between two devices', () => {
       { numRuns: Number(process.env.FC_RUNS ?? 200) },
     )
   })
+
+  test('an edit merged without the update before it: the draft keeps a question, accepting it never throws', () => {
+    const a = ws(31)
+    const b = ws(32)
+    const { courseId, sourceId } = setup(a.w)
+    const [basic, other] = a.w.drafts.propose([
+      q(sourceId, courseId, 'What pumps blood?'),
+      q(sourceId, courseId, 'What is systole?', 2),
+    ]) as [string, string]
+    sync(a.doc, b.doc)
+    // On b: a first write, then edits. The first one's upload is lost; the edits arrive alone.
+    const updates: Uint8Array[] = []
+    b.doc.on('updateV2', (u: Uint8Array) => updates.push(u))
+    b.w.courses.create({ title: 'Anatomy' })
+    const lost = updates.length
+    b.w.drafts.edit(basic, { front: 'What does the heart pump?' })
+    b.w.drafts.edit(other, { kind: 'cloze', type: 'cloze', front: 'The {{c1::ventricles}} contract in systole' })
+    for (const u of updates.slice(lost)) Y.applyUpdateV2(a.doc, u)
+    // Yjs applied the deletion of each overwritten key; the new values wait for b's lost update.
+    expect(a.w.drafts.yRoot.get(basic)?.has('front')).toBe(false)
+    expect(a.w.drafts.yRoot.get(other)?.has('kind')).toBe(false)
+
+    const sv = Y.encodeStateVector(a.doc)
+    expect(a.w.drafts.get(basic)).toMatchObject({
+      status: 'proposed',
+      front: 'What pumps blood?',
+      proposed: 'What pumps blood?',
+      back: 'answer to What pumps blood?',
+      kind: 'basic',
+      type: 'qa',
+    })
+    expect(a.w.drafts.get(other)).toMatchObject({ front: 'What is systole?', kind: 'basic', type: 'qa' })
+    expect(a.w.drafts.isRejected('What pumps blood?')).toBe(false)
+    expect(a.w.drafts.rejectedTexts()).toEqual([])
+    expect(a.w.drafts.groups()[0]?.count).toBe(2)
+    // Reading wrote nothing: the stored keys are left as they are.
+    expect(Y.encodeStateVector(a.doc)).toEqual(sv)
+
+    const [card, otherCard] = a.w.drafts.acceptAll([basic, other]) as [string, string]
+    expect(a.w.cards.get(card)).toMatchObject({ kind: 'basic', draftId: basic, sourceId })
+    expect(a.w.text({ id: card, field: 'front' }).toString()).toBe('What pumps blood?')
+    expect(a.w.text({ id: card, field: 'back' }).toString()).toBe('answer to What pumps blood?')
+    expect(a.w.cards.get(otherCard)).toMatchObject({ kind: 'basic', draftId: other })
+    expect(a.w.text({ id: otherCard, field: 'front' }).toString()).toBe('What is systole?')
+
+    // The lost update comes back: the edits read as stored, the same on both devices, and the cards are kept.
+    for (const u of updates.slice(0, lost)) Y.applyUpdateV2(a.doc, u)
+    sync(a.doc, b.doc)
+    expect(signature(a.w)).toBe(signature(b.w))
+    expect(a.w.drafts.get(basic)).toMatchObject({
+      status: 'accepted',
+      cardId: card,
+      front: 'What does the heart pump?',
+    })
+    expect(a.w.drafts.get(other)).toMatchObject({ status: 'accepted', cardId: otherCard, kind: 'cloze' })
+    expect(b.w.cards.get(card)).toMatchObject({ draftId: basic })
+    expect(b.w.text({ id: card, field: 'front' }).toString()).toBe('What pumps blood?')
+  })
 })
