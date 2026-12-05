@@ -23,6 +23,8 @@ import type { SectionTree } from './sections'
  *   (`rejectedTexts`, `isRejected`), and nothing done elsewhere at the same time brings it back. There is no
  *   unreject (a concurrent one could erase another device's rejection): an « Annuler » belongs before the write.
  * - Drafts of a trashed source, or bound for a trashed course, are hidden by derivation (no cascade write).
+ * - A draft whose edit made elsewhere is only half merged is `pending`: it reads with placeholders for display, and
+ *   is neither accepted nor edited until the missing update arrives (a destination course still absent hides it).
  *
  * A draft accepted on two devices before they sync gives two cards (both kept: nothing is lost); its
  * `cardId` then names one of them, the same everywhere.
@@ -31,6 +33,13 @@ import type { SectionTree } from './sections'
 export type DraftStatus = 'proposed' | 'accepted' | 'rejected'
 export interface Draft extends DraftRecord {
   status: DraftStatus
+  /**
+   * An edit made elsewhere is only half merged here: a key it overwrote (`front`, `back`, `kind`, `type`,
+   * `courseId`) is absent until the writer's earlier update arrives, and the draft reads with placeholders
+   * (`readable`). Placeholders are for display only: a pending draft can be rejected, but it is neither accepted
+   * (`acceptAll` leaves it proposed) nor edited until the update arrives.
+   */
+  pending: boolean
 }
 
 /** What a run proposes; the model's text is kept as `proposed`. Without a source it comes from the chat. */
@@ -91,6 +100,18 @@ export class DraftStateError extends Error {
   }
 }
 
+/**
+ * The draft is proposed but `pending`: an edit made elsewhere is only half merged here. Retryable: the action
+ * succeeds once the missing update arrives. Nothing was written.
+ */
+export class DraftSyncPendingError extends DraftStateError {
+  constructor(id: Id) {
+    super(id, 'proposed')
+    this.message = `draft ${id} is waiting for sync`
+    this.name = 'DraftSyncPendingError'
+  }
+}
+
 export function draftStatus(d: Pick<DraftFields, 'cardId' | 'rejectedAt'>): DraftStatus {
   if (d.cardId !== undefined) return 'accepted'
   if (d.rejectedAt !== undefined) return 'rejected'
@@ -134,28 +155,42 @@ function checkCloze(kind: 'basic' | 'cloze', front: string): void {
   if (kind === 'cloze' && !HAS_CLOZE.test(front)) throw new DraftInputError('a cloze question needs {{c1::…}}')
 }
 
+/** The keys `edit` overwrites: the ones a half-merged edit can leave absent. `sectionId` may be absent anyway. */
+const OVERWRITTEN = ['front', 'back', 'kind', 'type', 'courseId'] as const
+
+/** Whether an edit made elsewhere is only half merged here: a key it overwrote is absent (see `readable`). */
+function pendingSync(r: Partial<Record<(typeof OVERWRITTEN)[number], unknown>>): boolean {
+  return OVERWRITTEN.some((k) => typeof r[k] !== 'string')
+}
+
 /**
- * The fields of a draft every reader relies on, as they read when an overwrite is only half merged.
+ * The fields of a draft every reader relies on, as they read when an overwrite is only half merged. For display
+ * only: such a draft is `pending`, and nothing is ever written from these placeholders.
  *
  * Devices' segments arrive independently (an upload the provider lost comes back later), and Yjs applies the
  * deletion of an overwritten key as soon as it arrives, while the new value waits for the writer's earlier
  * updates: until they arrive, a key edited elsewhere is absent. A missing question reads as the one proposed
- * (written once, with the draft, never edited), a missing answer as empty, and a missing kind or type from the
- * question. Read only: nothing is written back, and the key reads as stored once the update arrives.
+ * (written once, with the draft, never edited), a missing answer as empty. The kind (and a type that contradicts
+ * it) follows the question shown whenever that question is a placeholder or the kind is missing, so a proposed
+ * question never reads with a cloze kind it was not written for. The draft reads as stored once the update arrives.
  */
 type ReadFields = Pick<DraftRecord, 'front' | 'back' | 'proposed' | 'kind' | 'type'>
 function readable(r: Partial<ReadFields>): ReadFields {
   const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
-  const front = text(r.front) ?? text(r.proposed) ?? ''
+  const stored = text(r.front)
+  const front = stored ?? text(r.proposed) ?? ''
   // Only an absent key falls back: a value this version does not know reads as stored, as before.
-  const kind = r.kind ?? (HAS_CLOZE.test(front) ? 'cloze' : 'basic')
-  return {
-    front,
-    back: text(r.back) ?? '',
-    proposed: text(r.proposed) ?? front,
-    kind,
-    type: r.type ?? (kind === 'cloze' ? 'cloze' : 'qa'),
-  }
+  const kept = stored !== undefined ? r.kind : undefined
+  const kind = kept ?? (HAS_CLOZE.test(front) ? 'cloze' : 'basic')
+  const type =
+    kept !== undefined && r.type !== undefined
+      ? r.type
+      : kind === 'cloze'
+        ? 'cloze'
+        : r.type !== undefined && r.type !== 'cloze'
+          ? r.type
+          : 'qa'
+  return { front, back: text(r.back) ?? '', proposed: text(r.proposed) ?? front, kind, type }
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -335,7 +370,7 @@ export class DraftRepo {
   private withStatus(r: DraftRecord): Draft {
     const memo = this.derived.get(r)
     if (memo) return memo
-    const d: Draft = { ...r, ...readable(r), status: draftStatus(r) }
+    const d: Draft = { ...r, ...readable(r), status: draftStatus(r), pending: pendingSync(r) }
     this.derived.set(r, d)
     return d
   }
@@ -499,9 +534,19 @@ export class DraftRepo {
     return d
   }
 
-  /** Changes a proposed draft: its text, kind, type or destination. */
-  edit(id: Id, patch: DraftEdit): void {
+  /** A proposed draft read as stored, every key there: what a write may start from (never a placeholder). */
+  private complete(id: Id): Draft {
     const d = this.proposed(id)
+    if (d.pending) throw new DraftSyncPendingError(id)
+    return d
+  }
+
+  /**
+   * Changes a proposed draft: its text, kind, type or destination. Only the given keys are written. A `pending`
+   * draft is refused (`DraftSyncPendingError`): the patch would be checked against placeholders.
+   */
+  edit(id: Id, patch: DraftEdit): void {
+    const d = this.complete(id)
     checkShape(patch)
     const kind = patch.kind ?? d.kind
     checkCloze(kind, patch.front ?? d.front)
@@ -532,9 +577,19 @@ export class DraftRepo {
       : { courseId }
   }
 
-  private acceptOne(id: Id, to?: StudyScope): Id {
-    const d = this.proposed(id)
-    const scope = this.destination(d, to)
+  /**
+   * A draft that can become a card, and where: checked before anything is created. The card is built from the
+   * draft as stored, never from placeholders; and edits merged from two devices can pair a cloze kind with a
+   * question without a blank, which makes no card.
+   */
+  private acceptable(id: Id, to?: StudyScope): { d: Draft; scope: StudyScope } {
+    const d = this.complete(id)
+    checkCloze(d.kind, d.front)
+    return { d, scope: this.destination(d, to) }
+  }
+
+  private acceptOne({ d, scope }: { d: Draft; scope: StudyScope }): Id {
+    const id = d.id
     const card: CardFields = { courseId: scope.courseId, kind: d.kind, origin: 'ai', draftId: d.id }
     if (d.sourceId !== undefined) {
       card.sourceId = d.sourceId
@@ -548,16 +603,31 @@ export class DraftRepo {
     return cardId
   }
 
-  /** Creates the card (with its provenance) and marks the draft accepted, all or nothing; returns the card id. */
+  /**
+   * Creates the card (with its provenance) and marks the draft accepted, all or nothing; returns the card id.
+   * Throws `DraftSyncPendingError` for a `pending` draft (retry once the update arrives) and `DraftInputError` for
+   * a cloze without a blank, before anything is written.
+   */
   accept(id: Id, to?: StudyScope): Id {
-    return this.host.atomic(() => this.acceptOne(id, to))
+    return this.host.atomic(() => this.acceptOne(this.acceptable(id, to)))
   }
 
-  /** Accepts every given draft that is still proposed, all or nothing; returns the new card ids. */
+  /**
+   * Accepts every given draft that is still proposed, all or nothing; returns the new card ids, in order. A
+   * `pending` draft is skipped (it stays proposed, to be accepted once its update arrives), so the ids returned can
+   * be fewer than the ids given: count what was added from them. Every draft is checked before any card is made,
+   * so a refusal writes nothing; an id given twice is accepted once.
+   */
   acceptAll(ids: readonly Id[], to?: StudyScope): Id[] {
-    return this.host.atomic(() =>
-      ids.filter((id) => this.get(id)?.status === 'proposed').map((id) => this.acceptOne(id, to)),
-    )
+    return this.host.atomic(() => {
+      const ready = [...new Set(ids)]
+        .filter((id) => {
+          const d = this.get(id)
+          return d?.status === 'proposed' && !d.pending
+        })
+        .map((id) => this.acceptable(id, to))
+      return ready.map((r) => this.acceptOne(r))
+    })
   }
 
   /** Rejects a draft for good: it stays as a tombstone so the question is never proposed again. */

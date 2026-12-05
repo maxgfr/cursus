@@ -18,7 +18,8 @@ import { Generate } from '../Generate/open.tsx'
 import { useScopeOnce } from '../Section/scope.ts'
 import { type ScopeOption, scopeOptions, scopeValue } from '../SessionSetup/draft.ts'
 import { noteError } from '../settings/Diagnostic/recent.ts'
-import { DraftCard, type DraftCardEdit } from './DraftCard.tsx'
+import { DraftCard } from './DraftCard.tsx'
+import type { DraftCardEdit } from './edit.ts'
 import styles from './Inbox.module.css'
 import { type JobActions, JobLine, jobWorthShowing } from './JobLine.tsx'
 
@@ -62,23 +63,32 @@ interface Pending {
 /**
  * Actions undone before they are written: a rejection is final once written (it keeps the question from ever coming
  * back), so « Undo » belongs before the write. One action waits at a time: the next one, the end of its toast,
- * leaving the screen or the page write it.
+ * leaving the screen or the page write it. A card whose edit from another device is still syncing when the write
+ * comes is left as it is (not edited, not added): `onWaiting` gets how many, counted from the cards really added.
  */
-function usePending(rt: Runtime, onError: (e: unknown) => void) {
+function usePending(rt: Runtime, onError: (e: unknown) => void, onWaiting: (count: number) => void) {
   const [pending, setPending] = useState<Pending | null>(null)
   const current = useRef<Pending | null>(null)
   const report = useRef(onError)
   report.current = onError
+  const waiting = useRef(onWaiting)
+  waiting.current = onWaiting
 
   const write = useCallback(
     (p: Pending) => {
       const ws = rt.ws
+      const proposed = (id: Id) => ws.drafts.get(id)?.status === 'proposed'
       try {
-        ws.atomic(() => {
-          for (const [id, e] of p.edits ?? []) if (ws.drafts.get(id)?.status === 'proposed') ws.drafts.edit(id, e)
-          if (p.kind === 'add') ws.drafts.acceptAll(p.ids, p.to)
-          else ws.drafts.rejectAll(p.ids)
+        const left = ws.atomic(() => {
+          for (const [id, e] of p.edits ?? []) if (proposed(id) && !ws.drafts.get(id)?.pending) ws.drafts.edit(id, e)
+          if (p.kind === 'reject') {
+            ws.drafts.rejectAll(p.ids)
+            return 0
+          }
+          const asked = new Set(p.ids.filter(proposed)).size
+          return asked - ws.drafts.acceptAll(p.ids, p.to).length
         })
+        if (left > 0) waiting.current(left)
       } catch (e) {
         noteError(`inbox.${p.kind}`, e)
         report.current(e)
@@ -159,8 +169,11 @@ export default function Inbox() {
   const summary = useWorkspaceData(['drafts', 'sources', 'courses', 'sections'], (ws) => ws.drafts.summary())
   const places = useWorkspaceData(['courses', 'sections'], scopeOptions)
   const [error, setError] = useState<string | null>(null)
-  const { pending, act, undo, flush } = usePending(rt, (e) =>
-    setError(t('ai.failed', { reason: e instanceof Error ? e.message : String(e) })),
+  const [notice, setNotice] = useState<string | null>(null)
+  const { pending, act, undo, flush } = usePending(
+    rt,
+    (e) => setError(t('ai.failed', { reason: e instanceof Error ? e.message : String(e) })),
+    (count) => setNotice(t('ai.inboxSyncSkipped', { count })),
   )
   const [filter, setFilter] = useState<string>('')
   const [destinations, setDestinations] = useState<ReadonlyMap<string, StudyScope>>(new Map())
@@ -249,7 +262,9 @@ export default function Inbox() {
     if (next && document.activeElement?.closest('[data-draft]')) setRefocus(next.id)
   }
   const add = (entry: Entry, ids: readonly Id[], edit?: { id: Id } & DraftCardEdit) => {
+    if (ids.length === 0) return
     setError(null)
+    setNotice(null)
     const to = destinationOf(entry)
     const p: Pending = {
       kind: 'add',
@@ -267,6 +282,7 @@ export default function Inbox() {
   }
   const reject = (ids: readonly Id[]) => {
     setError(null)
+    setNotice(null)
     if (ids.length === 1 && ids[0]) focusNext(ids[0])
     act({ kind: 'reject', ids, message: t('ai.inboxRejected', { count: ids.length }) })
   }
@@ -285,6 +301,8 @@ export default function Inbox() {
     if (!card || e.target !== card || e.metaKey || e.ctrlKey || e.altKey) return
     const id = card.dataset.draft as Id
     const i = order.findIndex((d) => d.id === id)
+    // Still syncing from another device: neither added nor edited yet (rejecting it is fine).
+    const syncing = order[i]?.pending === true
     const entry = shownList.find((x) => x.units.some((u) => u.drafts.some((d) => d.id === id)))
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const next = order[e.key === 'ArrowDown' ? i + 1 : i - 1]
@@ -295,10 +313,10 @@ export default function Inbox() {
       }
     } else if ((e.key === 'a' || e.key === 'A') && entry) {
       e.preventDefault()
-      add(entry, [id])
+      if (!syncing) add(entry, [id])
     } else if (e.key === 'e' || e.key === 'E') {
       e.preventDefault()
-      setEditing(id)
+      if (!syncing) setEditing(id)
     } else if (e.key === 'r' || e.key === 'R' || e.key === 'Delete') {
       e.preventDefault()
       reject([id])
@@ -406,6 +424,11 @@ export default function Inbox() {
           {error}
         </p>
       )}
+      {notice !== null && (
+        <p className={styles.meta} role="status">
+          {notice}
+        </p>
+      )}
       <Generate at={ready && generating ? (asked ?? {}) : null} onClose={() => setGenerating(false)} />
       {pending && (
         <Toast
@@ -502,6 +525,8 @@ function SourceBlock({
         const name = unitName(t, source, u)
         const open = !folded.has(key)
         const ids = u.drafts.map((d) => d.id)
+        // « Add all » adds what can be added now: a card still syncing from another device waits.
+        const ready = u.drafts.filter((d) => !d.pending).map((d) => d.id)
         const unitId = `inbox-unit-${key.replace(':', '-')}`
         return (
           <section key={key} className={styles.unit} aria-labelledby={unitId}>
@@ -527,10 +552,11 @@ function SourceBlock({
                 <Button
                   variant="secondary"
                   icon={<Check size={18} aria-hidden="true" />}
-                  aria-label={t('ai.inboxAddAllOf', { name, count: ids.length })}
-                  onClick={() => onAdd(ids)}
+                  aria-label={t('ai.inboxAddAllOf', { name, count: ready.length })}
+                  disabled={ready.length === 0}
+                  onClick={() => onAdd(ready)}
                 >
-                  {t('ai.inboxAddAll', { count: ids.length })}
+                  {t('ai.inboxAddAll', { count: ready.length })}
                 </Button>
                 <Button
                   variant="plain"

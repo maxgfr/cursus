@@ -405,6 +405,13 @@ export const ai = {
   inboxPhoto: 'Foto',
   inboxWhole: 'Ganzes Dokument',
   inboxInvalid: 'Die Karte ist leer, oder ein Lückentext hat keine Lücke. Korrigiere sie und füge sie dann hinzu.',
+  inboxSyncing:
+    'Wird synchronisiert… Diese Karte wurde auf einem anderen Gerät geändert: Du kannst sie hinzufügen oder bearbeiten, sobald die Änderung angekommen ist.',
+  inboxSyncSkipped: {
+    one: '{count} Karte wurde noch von einem anderen Gerät synchronisiert und daher nicht hinzugefügt. Sie bleibt hier, bis die Änderung ankommt.',
+    other:
+      '{count} Karten wurden noch von einem anderen Gerät synchronisiert und daher nicht hinzugefügt. Sie bleiben hier, bis die Änderung ankommt.',
+  },
   sourcePropose: 'Karten vorschlagen',
   sourceProposed: { one: '{count} vorgeschlagene Karte', other: '{count} vorgeschlagene Karten' },
   sourceReview: 'Annehmen oder bearbeiten',

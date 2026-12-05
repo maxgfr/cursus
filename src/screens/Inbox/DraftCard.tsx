@@ -13,6 +13,7 @@ import { ClozePreview } from '../CardEditor/ClozePreview.tsx'
 import { applyForward } from '../History/replay.ts'
 import CardPhotos from '../Photos/CardPhotos.tsx'
 import { useBlobResolver } from '../Photos/files.ts'
+import { changedFields, type DraftCardEdit } from './edit.ts'
 import styles from './Inbox.module.css'
 
 const HAS_CLOZE = /\{\{c\d+::.+?\}\}/s
@@ -20,13 +21,7 @@ const HAS_CLOZE = /\{\{c\d+::.+?\}\}/s
 /** A cloze card's text as a preview: every deletion marked, as its review shows the answer. */
 const shown = (d: Pick<Draft, 'kind'>, text: string) => (d.kind === 'cloze' ? clozeFaces(text, 0).back : text)
 
-/** A suggestion as changed in the editor before it is added: its text, and its kind (with the matching type). */
-export interface DraftCardEdit {
-  front: string
-  back: string
-  kind: Draft['kind']
-  type: Draft['type']
-}
+export type { DraftCardEdit }
 
 export interface DraftCardProps {
   draft: Draft
@@ -45,7 +40,9 @@ export interface DraftCardProps {
 
 /**
  * One suggested card: its question and answer as they will read in review (maths, photos, cloze), the answer
- * folded; Add, Edit (in the editor, then Add) and Reject. Keys on the focused card: A, E, R (or Delete).
+ * folded; Add, Edit (in the editor, then Add) and Reject. Keys on the focused card: A, E, R (or Delete). While an
+ * edit made on another device is only half synced (`pending`), the card shows what it can but is neither added nor
+ * edited: « Syncing… » until the edit arrives.
  */
 export function DraftCard({ draft, where, current, editing, place, onFocus, onAdd, onReject, onEdit }: DraftCardProps) {
   const t = useT()
@@ -81,12 +78,14 @@ export function DraftCard({ draft, where, current, editing, place, onFocus, onAd
               </details>
             )}
             {draft.quote && <p className={styles.quote}>{t('ai.deckQuote', { quote: draft.quote })}</p>}
+            {draft.pending && <Syncing />}
             <div className={styles.actions}>
               <Button
                 variant="primary"
                 icon={<Check size={18} aria-hidden="true" />}
                 aria-label={t('ai.inboxAddOne', { where })}
                 aria-keyshortcuts="A"
+                disabled={draft.pending}
                 onClick={() => onAdd()}
               >
                 {t('ai.inboxAdd')}
@@ -96,6 +95,7 @@ export function DraftCard({ draft, where, current, editing, place, onFocus, onAd
                 icon={<Pencil size={18} aria-hidden="true" />}
                 aria-label={t('ai.inboxEditOne', { where })}
                 aria-keyshortcuts="E"
+                disabled={draft.pending}
                 onClick={() => onEdit(true)}
               >
                 {t('ai.inboxEdit')}
@@ -117,10 +117,20 @@ export function DraftCard({ draft, where, current, editing, place, onFocus, onAd
   )
 }
 
+/** « Syncing… »: the card changed on another device and that change is still on its way. */
+function Syncing() {
+  const t = useT()
+  return (
+    <p className={styles.meta} role="status">
+      {t('ai.inboxSyncing')}
+    </p>
+  )
+}
+
 /**
  * The card in the editor, as a new card is written in the card editor: its kind, both sides with their photos (taken,
  * picked among the course's, removed), the blanks to tap for a cloze. A scratch text: the suggestion changes only when
- * it is added.
+ * it is added, and only in the fields the student changed.
  */
 function Editing({
   draft,
@@ -130,7 +140,7 @@ function Editing({
 }: {
   draft: Draft
   place: StudyScope
-  onAdd(edit: DraftCardEdit): void
+  onAdd(edit?: DraftCardEdit): void
   onCancel(): void
 }) {
   const t = useT()
@@ -161,10 +171,8 @@ function Editing({
       setInvalid(true)
       return
     }
-    // The type follows the kind: a basic card is no fill-in-the-blank, a cloze is one.
-    const type =
-      kind === draft.kind ? draft.type : kind === 'cloze' ? 'cloze' : draft.type === 'cloze' ? 'qa' : draft.type
-    onAdd({ front, back, kind, type })
+    if (draft.pending) return
+    onAdd(changedFields(draft, { front, back, kind }))
   }
   return (
     <div className={styles.editing}>
@@ -190,8 +198,9 @@ function Editing({
           {t('ai.inboxInvalid')}
         </p>
       )}
+      {draft.pending && <Syncing />}
       <div className={styles.actions}>
-        <Button variant="primary" icon={<Check size={18} aria-hidden="true" />} onClick={add}>
+        <Button variant="primary" icon={<Check size={18} aria-hidden="true" />} disabled={draft.pending} onClick={add}>
           {t('ai.inboxAdd')}
         </Button>
         <Button variant="plain" onClick={onCancel}>
