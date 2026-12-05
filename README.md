@@ -109,8 +109,13 @@ they name. A term selected in a study sheet of the chat can be asked about there
 
 ## Cryptography
 
-Passwords and passphrases go through [pqbox](https://github.com/maxgfr/pqbox) (Argon2id, version-2 key files). The
-rest is listed here with why it does not:
+Version-2 key files derive their key from the passphrase with Argon2id, through
+[pqbox](https://github.com/maxgfr/pqbox). Unlocking adds a version-2 file next to each version-1 file it opens
+(PBKDF2-SHA256, 600 000 iterations), and the version-1 file is kept. So for an existing passphrase, guessing it
+offline costs what it did before. The full benefit comes once new passphrases are written as version 2, in a later
+release.
+
+The rest does not go through pqbox. Each item says why:
 
 - **Sealed objects and data keys: AES-256-GCM (WebCrypto).** The format of every sealed object since the first
   version (`docs/sync-format.md`); data keys stay non-extractable `CryptoKey`s that only WebCrypto can use, which
