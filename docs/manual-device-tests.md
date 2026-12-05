@@ -53,6 +53,9 @@ destinations. Record the date, devices and OS versions with each run.
   device.
 - [ ] **Wi-Fi Mac to iPad.** Pair the Mac and the iPad on the same Wi-Fi network without internet access to
   a destination. Expected: pairing completes directly between the two devices.
+- [ ] **Pairing across versions.** Pair a device on this version with one still on an earlier version, then
+  update the older one and pair again. Expected: the first pairing completes and the device on this version says
+  it is not quantum-resistant; after the update, the pairing completes without that notice on either device.
 
 ## Interruptions and limits
 

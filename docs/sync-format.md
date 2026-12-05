@@ -14,6 +14,9 @@ rewritten; if the codec stops decoding them, the codec is wrong.
 files, sealing and key envelopes included, is unchanged. Version-1 objects are still read, never rewritten.
 Its frozen fixtures are in `tests/fixtures/v2`.
 
+Nearby-device pairing (`src/core/sync/p2p`) stores nothing and is not part of this format; its protocol is
+described in [docs/pairing-protocol.md](pairing-protocol.md).
+
 **Key envelope version 2.** Key files (`keys/*.json`) may also be of version 2, which derives the passphrase key with
 Argon2id instead of PBKDF2 (see [Key envelope](#key-envelope-keyssha256json)). Data keys, sealed objects and every
 other key are unchanged; version-1 key files are still read and are never rewritten. A sealed destination written

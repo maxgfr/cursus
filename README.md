@@ -42,7 +42,7 @@ reports a library as protected only when everything is confirmed on at least one
 | GitHub repository (private, with a fine-grained token; objects stored base64-encoded) | [docs/setup-github.md](docs/setup-github.md) |
 | iCloud (CloudKit) | [docs/setup-icloud.md](docs/setup-icloud.md) |
 | Folder on this device, including an iCloud Drive folder | Chrome or Edge on a Mac or PC; synced while the tab is open |
-| Nearby device | pairing copies destinations and keys between two devices directly |
+| Nearby device | pairing copies destinations and keys between two devices directly ([protocol](docs/pairing-protocol.md)) |
 | Backup file | export and import under *Data*, works everywhere; on iPhone and iPad *Save backup…* opens the share sheet (*Save to Files*) |
 
 Each provider uses your own app or bucket credentials, kept only on the device. A destination can be
@@ -115,6 +115,15 @@ Version-2 key files derive their key from the passphrase with Argon2id, through
 offline costs what it did before. The full benefit comes once new passphrases are written as version 2, in a later
 release.
 
+Nearby-device pairing between two devices of this version also goes through pqbox: inside the WebRTC DTLS
+channel, the devices run pqbox's `pqbox-max` KEM (ML-KEM-1024 combined with ECDH P-384), in a Web Worker started
+only for the key exchange. Its shared secret, the pairing code and the transcript (both DTLS fingerprints, the
+hellos, the KEM messages) give HKDF-SHA-256 keys for HMAC-SHA-256 proofs of the code and for AES-256-GCM records,
+which carry the destinations, their secrets and the library sync. A recording of the pairing cannot be decrypted
+later by a quantum computer, and a swapped KEM message or a stripped hello stops the pairing instead of weakening
+it. A device on an earlier build still pairs, classically (DTLS and the code proof only), and the app says so. The
+protocol, its negotiation and its threat model are in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+
 The rest does not go through pqbox. Each item says why:
 
 - **Sealed objects and data keys: AES-256-GCM (WebCrypto).** The format of every sealed object since the first
@@ -125,8 +134,9 @@ The rest does not go through pqbox. Each item says why:
   version 2 (`KEY_FILE_WRITE_VERSION`). The verifier never leaves the device.
 - **Content addresses: SHA-256** (`@noble/hashes`, WebCrypto); **Git blob ids and Anki checksums: SHA-1**, imposed
   by those formats, never used for security.
-- **Nearby-device pairing: WebRTC DTLS** (the browser's), with HMAC-SHA-256 keyed by the pairing code over both
-  DTLS fingerprints.
+- **Nearby-device pairing with a device on an earlier build: WebRTC DTLS** (the browser's), with HMAC-SHA-256
+  keyed by the pairing code over both DTLS fingerprints (cursus-pair/1): that build has no post-quantum key
+  exchange to answer with.
 - **OAuth: PKCE `S256`**; transport: the browser's TLS.
 
 ## Anki
