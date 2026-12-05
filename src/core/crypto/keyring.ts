@@ -335,10 +335,12 @@ export function createKeyring(o: KeyringOptions): DestinationKeyring {
         await o.secrets.set(dekName(env.keyId), dek)
         n++
         if (env.v === 1) {
-          const copy = await unwrapWith(env, kek, true)
+          // Best effort, like the upgrade itself: the key is stored and stays stored whatever happens here.
+          const copy = await unwrapWith(env, kek, true).catch(() => null)
           if (copy) upgrades.push({ dek: copy, keyId: env.keyId })
         }
       }
+      // Bounded: Argon2id in its worker times out (`connectArgon2id`), so a stuck worker never holds the unlock.
       for (const u of upgrades) {
         try {
           await upgrade(u.dek, u.keyId, passphrase)

@@ -9,6 +9,7 @@ import { device, world } from '../sync/harness.test'
 import { hashMatches } from '../sync/verify'
 import { argon2id } from './argon2id'
 import { ARGON2ID_V2, type Argon2id, ctx, KdfError, KEK_V2_LABEL } from './kdf'
+import { connectArgon2id } from './kdfWorker'
 import {
   createKeyring,
   type DestinationKeyring,
@@ -427,6 +428,36 @@ describe('key envelope version 2: errors are told apart, nothing is reset', () =
     const wrongLength = newRing({ kdf: short, seed: 14 })
     await wrongLength.learn(v2)
     await expect(wrongLength.unlock(FIRST)).rejects.toBeInstanceOf(KdfError)
+  }, 60_000)
+
+  test('Argon2id worker that never answers: it times out, the version-1 file opens the key and the unlock stands', async () => {
+    const a = newRing()
+    await a.learn(sealedV1KeyFiles())
+    await a.unlock(FIRST)
+    const all = await a.files()
+    const stops: string[] = []
+    const stuck = connectArgon2id(
+      () => ({
+        postMessage() {},
+        addEventListener() {},
+        terminate() {
+          stops.push('stop')
+        },
+      }),
+      10,
+      20,
+    )
+    const both = newRing({ kdf: stuck, seed: 15 })
+    await both.learn(all)
+    expect(await both.unlock(FIRST)).toBe(1) // version 2 tried first, timed out; version 1 opened the key
+    expect((await both.current())?.id).toBe(KEY_ID)
+    expect(await opensEverything(both)).toBe(5)
+    expect((await both.files()).map((f) => f.key).sort()).toEqual(all.map((f) => f.key).sort())
+    expect(stops.length).toBeGreaterThan(0)
+    const onlyV2 = newRing({ kdf: stuck, seed: 16 })
+    await onlyV2.learn(v2Of(all))
+    await expect(onlyV2.unlock(FIRST)).rejects.toBeInstanceOf(KdfError)
+    expect(await onlyV2.current()).toBeNull()
   }, 60_000)
 
   test('p2p and sync paths: the engine relays a version-2 file byte for byte, like any key file', async () => {
