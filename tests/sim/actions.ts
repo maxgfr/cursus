@@ -12,7 +12,7 @@ import { SESSION_KINDS } from '../../src/core/srs/custom'
 import { memoryStore } from '../../src/core/storage/memoryStore'
 import type { Fault } from '../../src/core/sync/providers/faulty'
 import { memoryRemote } from '../../src/core/sync/providers/memory'
-import { checkContinuous, checkFinal, snapshotMovement } from './invariants'
+import { checkContinuous, checkFinal, InvariantError, snapshotMovement } from './invariants'
 import { CrashError, type SimDevice, type SimParams, type SimTab, World } from './world'
 
 const MIN = 60 * 1000
@@ -531,6 +531,26 @@ function unlessUndecidable(fn: () => () => void): (() => void) | null {
   }
 }
 
+/**
+ * I14 (at once): a card is made from its draft as stored on the tab, never from the placeholders a half-merged edit
+ * reads with. Every draft of the simulation has an answer, so the card has one too.
+ */
+function madeAsStored(tab: SimTab, draftId: string, cardId: string): void {
+  const raw = tab.ws.drafts.yRoot.get(draftId)
+  const card = tab.ws.cards.get(cardId)
+  const made = {
+    kind: card?.kind,
+    front: tab.ws.text({ id: cardId, field: 'front' }).toString(),
+    back: tab.ws.text({ id: cardId, field: 'back' }).toString(),
+  }
+  const stored = { kind: raw?.get('kind'), front: raw?.get('front'), back: raw?.get('back') }
+  if (JSON.stringify(made) !== JSON.stringify(stored))
+    throw new InvariantError(
+      'I14',
+      `card ${cardId} ${JSON.stringify(made)} not made from draft ${JSON.stringify(stored)}`,
+    )
+}
+
 /** Sessions this tab knows, in a stable order. */
 const sessionsOf = (tab: SimTab) => [...tab.ws.sessions.list()].sort((a, b) => (a.id < b.id ? -1 : 1))
 
@@ -995,13 +1015,22 @@ async function runAction(w: World, a: Action): Promise<void> {
         unlessUndecidable(() => {
           if (a.op === 'accept') {
             const card = tab.ws.drafts.accept(d.id)
+            madeAsStored(tab, d.id, card)
             return () => o.accepted.set(d.id, [...(o.accepted.get(d.id) ?? []), card])
           }
           if (a.op === 'reject') {
             tab.ws.drafts.reject(d.id)
             return () => o.rejected.add(d.id)
           }
-          tab.ws.drafts.edit(d.id, { front: `${o.token('q')}?` })
+          // The field edited follows the token's counter, so the generator (and every pinned path) is unchanged:
+          // the question, the answer, or the kind. Every question written has a blank, so whichever kind a merge
+          // keeps, the draft stays a valid card (a basic card may hold cloze markup).
+          const tok = o.token('q')
+          const turn = Number.parseInt(tok.slice(1), 10) % 3
+          if (turn === 0) tab.ws.drafts.edit(d.id, { front: `{{c1::${tok}}}?` })
+          else if (turn === 1) tab.ws.drafts.edit(d.id, { back: tok })
+          else if (d.kind === 'cloze') tab.ws.drafts.edit(d.id, { kind: 'basic', type: 'qa' })
+          else tab.ws.drafts.edit(d.id, { kind: 'cloze', type: 'cloze', front: `{{c1::${tok}}}?` })
           return () => {}
         }),
       )

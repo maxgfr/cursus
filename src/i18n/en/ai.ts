@@ -386,6 +386,12 @@ export const ai = {
   inboxPhoto: 'Photo',
   inboxWhole: 'Whole document',
   inboxInvalid: 'The card is empty, or a fill-in-the-blank has no blank. Fix it, then add it.',
+  inboxSyncing: 'Syncing… This card was changed on another device: add or edit it once the change arrives.',
+  inboxSyncSkipped: {
+    one: '{count} card was still syncing from another device, so it wasn’t added. It stays here until the change arrives.',
+    other:
+      '{count} cards were still syncing from another device, so they weren’t added. They stay here until the change arrives.',
+  },
   sourcePropose: 'Suggest cards',
   sourceProposed: { one: '{count} suggested card', other: '{count} suggested cards' },
   sourceReview: 'Accept or edit',

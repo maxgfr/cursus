@@ -7,6 +7,7 @@ import {
   AUTO_QUESTION_DEFAULTS,
   DraftInputError,
   DraftStateError,
+  DraftSyncPendingError,
   draftStatus,
   type NewDraft,
   questionKey,
@@ -30,6 +31,24 @@ function setup(w: ModelWorkspace) {
   const courseId = w.courses.create({ title: 'Physiology' })
   const sourceId = w.sources.create({ courseId, kind: 'pdf', title: 'Heart.pdf' })
   return { courseId, sourceId }
+}
+
+/**
+ * `b` writes once (that upload is lost), then runs `edits`, whose updates alone reach `a`: Yjs applies the deletion of
+ * each overwritten key at once, while the new values wait for the lost update. Returns its late delivery to `a`.
+ */
+function editsAlone(a: ReturnType<typeof ws>, b: ReturnType<typeof ws>, edits: () => void): () => void {
+  const updates: Uint8Array[] = []
+  const keep = (u: Uint8Array) => updates.push(u)
+  b.doc.on('updateV2', keep)
+  b.w.courses.create({ title: 'Anatomy' })
+  const lost = updates.length
+  edits()
+  b.doc.off('updateV2', keep)
+  for (const u of updates.slice(lost)) Y.applyUpdateV2(a.doc, u)
+  return () => {
+    for (const u of updates.slice(0, lost)) Y.applyUpdateV2(a.doc, u)
+  }
 }
 
 const q = (sourceId: string, courseId: string, front: string, unit = 1, more: Partial<NewDraft> = {}): NewDraft => ({
@@ -451,5 +470,174 @@ describe('drafts converge between two devices', () => {
       }),
       { numRuns: Number(process.env.FC_RUNS ?? 200) },
     )
+  })
+
+  test('an edit merged without the update before it: the draft reads complete and pending, no card is made from it', () => {
+    const a = ws(31)
+    const b = ws(32)
+    const { courseId, sourceId } = setup(a.w)
+    const [basic, other] = a.w.drafts.propose([
+      q(sourceId, courseId, 'What pumps blood?'),
+      q(sourceId, courseId, 'What is systole?', 2),
+    ]) as [string, string]
+    sync(a.doc, b.doc)
+    const arrive = editsAlone(a, b, () => {
+      b.w.drafts.edit(basic, { front: 'What does the heart pump?' })
+      b.w.drafts.edit(other, { kind: 'cloze', type: 'cloze', front: 'The {{c1::ventricles}} contract in systole' })
+    })
+    // Yjs applied the deletion of each overwritten key; the new values wait for b's lost update.
+    expect(a.w.drafts.yRoot.get(basic)?.has('front')).toBe(false)
+    expect(a.w.drafts.yRoot.get(other)?.has('kind')).toBe(false)
+
+    const sv = Y.encodeStateVector(a.doc)
+    expect(a.w.drafts.get(basic)).toMatchObject({
+      status: 'proposed',
+      pending: true,
+      front: 'What pumps blood?',
+      proposed: 'What pumps blood?',
+      back: 'answer to What pumps blood?',
+      kind: 'basic',
+      type: 'qa',
+    })
+    expect(a.w.drafts.get(other)).toMatchObject({ front: 'What is systole?', kind: 'basic', type: 'qa', pending: true })
+    expect(a.w.drafts.isRejected('What pumps blood?')).toBe(false)
+    expect(a.w.drafts.rejectedTexts()).toEqual([])
+    expect(a.w.drafts.groups()[0]?.count).toBe(2)
+
+    // Placeholders are for display only: accepting or editing is refused before anything is written.
+    expect(() => a.w.drafts.accept(basic)).toThrow(DraftSyncPendingError)
+    expect(() => a.w.drafts.accept(other, { courseId })).toThrow(DraftStateError)
+    expect(() => a.w.drafts.edit(basic, { back: 'Blood' })).toThrow(DraftSyncPendingError)
+    expect(a.w.drafts.acceptAll([basic, other])).toEqual([])
+    expect(a.w.cards.list()).toEqual([])
+    expect(a.w.drafts.list().map((d) => d.status)).toEqual(['proposed', 'proposed'])
+    // Reading and the refusals wrote nothing.
+    expect(Y.encodeStateVector(a.doc)).toEqual(sv)
+
+    // The lost update comes back: the edits read as stored, and the cards are made from them.
+    arrive()
+    expect(a.w.drafts.get(basic)).toMatchObject({ pending: false, front: 'What does the heart pump?' })
+    const [card, otherCard] = a.w.drafts.acceptAll([basic, other]) as [string, string]
+    expect(a.w.cards.get(card)).toMatchObject({ kind: 'basic', draftId: basic, sourceId })
+    expect(a.w.text({ id: card, field: 'front' }).toString()).toBe('What does the heart pump?')
+    expect(a.w.text({ id: card, field: 'back' }).toString()).toBe('answer to What pumps blood?')
+    expect(a.w.cards.get(otherCard)).toMatchObject({ kind: 'cloze', draftId: other })
+    expect(a.w.text({ id: otherCard, field: 'front' }).toString()).toBe('The {{c1::ventricles}} contract in systole')
+    sync(a.doc, b.doc)
+    expect(signature(a.w)).toBe(signature(b.w))
+    expect(b.w.drafts.get(basic)).toMatchObject({ status: 'accepted', cardId: card })
+  })
+
+  test('an answer edited elsewhere, half merged: no card without its answer, then the card has it', () => {
+    const a = ws(33)
+    const b = ws(34)
+    const { courseId, sourceId } = setup(a.w)
+    const [id] = a.w.drafts.propose([q(sourceId, courseId, 'What pumps blood?')]) as [string]
+    sync(a.doc, b.doc)
+    const arrive = editsAlone(a, b, () => b.w.drafts.edit(id, { back: 'The heart' }))
+    expect(a.w.drafts.yRoot.get(id)?.has('back')).toBe(false)
+    expect(a.w.drafts.get(id)).toMatchObject({
+      status: 'proposed',
+      pending: true,
+      front: 'What pumps blood?',
+      back: '',
+    })
+
+    const sv = Y.encodeStateVector(a.doc)
+    expect(() => a.w.drafts.accept(id)).toThrow(DraftSyncPendingError)
+    expect(a.w.drafts.acceptAll([id])).toEqual([])
+    expect(a.w.cards.list()).toEqual([])
+    expect(a.w.drafts.get(id)?.status).toBe('proposed')
+    expect(Y.encodeStateVector(a.doc)).toEqual(sv)
+
+    arrive()
+    expect(a.w.drafts.get(id)).toMatchObject({ pending: false, back: 'The heart' })
+    const card = a.w.drafts.accept(id)
+    expect(a.w.text({ id: card, field: 'back' }).toString()).toBe('The heart')
+  })
+
+  test('a cloze whose question is half merged reads the proposed question as basic; no cloze card lacks a blank', () => {
+    const a = ws(35)
+    const b = ws(36)
+    const { courseId, sourceId } = setup(a.w)
+    const [id] = a.w.drafts.propose([q(sourceId, courseId, 'What pumps blood?')]) as [string]
+    a.w.drafts.edit(id, { kind: 'cloze', type: 'cloze', front: 'The {{c1::heart}} pumps blood' })
+    sync(a.doc, b.doc)
+    const arrive = editsAlone(a, b, () => b.w.drafts.edit(id, { front: 'The {{c1::heart}} pumps {{c2::blood}}' }))
+    const raw = a.w.drafts.yRoot.get(id)
+    expect(raw?.has('front')).toBe(false)
+    expect(raw?.get('kind')).toBe('cloze')
+    // The question shown is the proposed one, so the kind and type shown follow it, not the stored cloze kind.
+    expect(a.w.drafts.get(id)).toMatchObject({ pending: true, front: 'What pumps blood?', kind: 'basic', type: 'qa' })
+
+    const sv = Y.encodeStateVector(a.doc)
+    expect(() => a.w.drafts.accept(id)).toThrow(DraftSyncPendingError)
+    expect(a.w.drafts.acceptAll([id])).toEqual([])
+    expect(a.w.cards.list()).toEqual([])
+    expect(Y.encodeStateVector(a.doc)).toEqual(sv)
+
+    arrive()
+    expect(a.w.drafts.get(id)).toMatchObject({ pending: false, kind: 'cloze', type: 'cloze' })
+    const card = a.w.drafts.accept(id)
+    expect(a.w.cards.get(card)).toMatchObject({ kind: 'cloze' })
+    expect(a.w.text({ id: card, field: 'front' }).toString()).toBe('The {{c1::heart}} pumps {{c2::blood}}')
+  })
+
+  test('edits merged from two devices that leave a cloze without a blank: accepting it is refused, nothing is made', () => {
+    const a = ws(37)
+    const b = ws(38)
+    const { courseId, sourceId } = setup(a.w)
+    const [id, fine] = a.w.drafts.propose([
+      q(sourceId, courseId, 'The {{c1::heart}} pumps blood'),
+      q(sourceId, courseId, 'What is systole?', 2),
+    ]) as [string, string]
+    sync(a.doc, b.doc)
+    a.w.drafts.edit(id, { kind: 'cloze', type: 'cloze' })
+    b.w.drafts.edit(id, { front: 'What pumps blood?' })
+    sync(a.doc, b.doc)
+    expect(a.w.drafts.get(id)).toMatchObject({ pending: false, kind: 'cloze', front: 'What pumps blood?' })
+
+    const sv = Y.encodeStateVector(a.doc)
+    expect(() => a.w.drafts.accept(id)).toThrow(DraftInputError)
+    // All or nothing: the valid draft given with it is not accepted either.
+    expect(() => a.w.drafts.acceptAll([fine, id])).toThrow(DraftInputError)
+    expect(a.w.cards.list()).toEqual([])
+    expect(a.w.drafts.get(fine)?.status).toBe('proposed')
+    expect(Y.encodeStateVector(a.doc)).toEqual(sv)
+
+    // Mended by an edit, then accepted.
+    a.w.drafts.edit(id, { front: 'The {{c1::heart}} pumps blood' })
+    expect(a.w.cards.get(a.w.drafts.accept(id))).toMatchObject({ kind: 'cloze' })
+  })
+
+  test('acceptAll leaves a pending draft proposed and accepts the others; a pending draft can be rejected', () => {
+    const a = ws(39)
+    const b = ws(40)
+    const { courseId, sourceId } = setup(a.w)
+    const [one, two, three] = a.w.drafts.propose([
+      q(sourceId, courseId, 'What pumps blood?'),
+      q(sourceId, courseId, 'What is systole?', 2),
+      q(sourceId, courseId, 'What is diastole?', 3),
+    ]) as [string, string, string]
+    sync(a.doc, b.doc)
+    const arrive = editsAlone(a, b, () => {
+      b.w.drafts.edit(two, { back: 'The contraction' })
+      b.w.drafts.edit(three, { front: 'When do the ventricles relax?' })
+    })
+    expect(a.w.drafts.get(one)?.pending).toBe(false)
+
+    const made = a.w.drafts.acceptAll([one, two])
+    expect(made).toHaveLength(1)
+    expect(a.w.drafts.get(one)).toMatchObject({ status: 'accepted', cardId: made[0] })
+    expect(a.w.drafts.get(two)).toMatchObject({ status: 'proposed', pending: true })
+    a.w.drafts.reject(three)
+    expect(a.w.drafts.isRejected('What is diastole?')).toBe(true)
+
+    arrive()
+    const [card, ...more] = a.w.drafts.acceptAll([one, two, two]) as [string]
+    expect(more).toEqual([])
+    expect(a.w.drafts.get(two)).toMatchObject({ status: 'accepted', cardId: card })
+    expect(a.w.text({ id: card, field: 'back' }).toString()).toBe('The contraction')
+    expect(a.w.drafts.isRejected('When do the ventricles relax?')).toBe(true)
   })
 })

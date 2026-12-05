@@ -406,6 +406,13 @@ export const ai = {
   inboxPhoto: 'Photo',
   inboxWhole: 'Tout le document',
   inboxInvalid: 'La carte est vide, ou une phrase à trous n’a pas de trou. Corrigez-la, puis ajoutez-la.',
+  inboxSyncing:
+    'Synchronisation… Cette carte a été modifiée sur un autre appareil : vous pourrez l’ajouter ou la modifier dès que la modification sera arrivée.',
+  inboxSyncSkipped: {
+    one: '{count} carte était encore en cours de synchronisation depuis un autre appareil : elle n’a pas été ajoutée. Elle reste ici en attendant.',
+    other:
+      '{count} cartes étaient encore en cours de synchronisation depuis un autre appareil : elles n’ont pas été ajoutées. Elles restent ici en attendant.',
+  },
   sourcePropose: 'Suggérer des cartes',
   sourceProposed: { one: '{count} carte suggérée', other: '{count} cartes suggérées' },
   sourceReview: 'Accepter ou modifier',
