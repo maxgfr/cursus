@@ -207,7 +207,7 @@ export const sync = {
   pairPrivacy:
     'Les deux appareils doivent être sur le même réseau. Le code prouve qu’il s’agit bien de votre autre appareil.',
   pairClassical:
-    'Cette association ne résiste pas aux ordinateurs quantiques : l’autre appareil a une version antérieure de Cursus. Mettez Cursus à jour sur cet appareil, puis associez-les à nouveau.',
+    'Cette association ne résiste pas aux ordinateurs quantiques : l’autre appareil a une version antérieure de Cursus. Mettez Cursus à jour sur l’autre appareil, puis associez-les à nouveau.',
   pairErrCodeFormat: 'Le code d’association fait 13 lettres ou chiffres, tel que le premier appareil l’affiche.',
   pairErrSignal: 'Cette invitation ou cette réponse est incomplète. Recopiez-la en entier depuis l’autre appareil.',
   pairErrOpen:
@@ -220,7 +220,7 @@ export const sync = {
   pairErrKemUnavailable:
     'Cet appareil n’a pas pu lancer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus et réessayez.',
   pairErrPeerKemUnavailable:
-    'L’autre appareil n’a pas pu lancer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus sur cet appareil et réessayez.',
+    'L’autre appareil n’a pas pu lancer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus sur l’autre appareil et réessayez.',
   errUnavailable: 'Cette sauvegarde ne peut pas être ouverte sur cet appareil.',
   errNoState: 'Le lien de connexion du fournisseur est incomplet. Reconnectez-vous.',
   errNoFolders: 'Les dossiers ne sont pas disponibles dans ce navigateur.',
