@@ -184,6 +184,13 @@ export class FakeNetwork {
   /** The `RTCPeerConnection` constructor of this network, for an `RtcEnv`. */
   readonly RTCPeerConnection: typeof RTCPeerConnection = constructorFor(this)
 
+  /** Hands `data` to the `to` side as if its peer had sent it: an attacker writing on the channel. */
+  deliver(to: Side, data: WireData): void {
+    const dc = [...this.connections.values()].find((c) => c.side === to && c.dc.peer !== null)?.dc
+    if (dc?.readyState !== 'open') throw new Error(`No open channel on the ${to} side`)
+    dc.emit('message', { data: typeof data === 'string' ? data : data.slice().buffer })
+  }
+
   /** Every binary message on the wire, in order. */
   binary(from?: Side): Uint8Array[] {
     return this.log

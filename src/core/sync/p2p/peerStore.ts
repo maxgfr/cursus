@@ -1,7 +1,8 @@
 import { type Entry, type Key, RemoteError, type RemoteStore } from '../../contracts/remote'
 
 /**
- * A RemoteStore served by a nearby device over a (DTLS-encrypted) WebRTC data channel. Each side
+ * A RemoteStore served by a nearby device over a WebRTC data channel (DTLS-encrypted, and under cursus-pair/2 also
+ * AES-256-GCM-encrypted by `pairingV2.ts`). Each side
  * may serve its own store and query the other's over the same channel. Messages are split into
  * frames of at most 64 KB; senders wait for `bufferedamountlow` when the channel's buffer fills.
  *
@@ -13,6 +14,8 @@ import { type Entry, type Key, RemoteError, type RemoteStore } from '../../contr
 export interface FrameChannel {
   readonly bufferedAmount: number
   bufferedAmountLowThreshold: number
+  /** Largest frame the channel carries, `MAX_FRAME` when absent (an encrypted channel needs room for its overhead). */
+  readonly maxFrame?: number
   send(frame: Uint8Array): void
   onFrame(cb: (frame: Uint8Array) => void): void
   onBufferedLow(cb: () => void): void
@@ -116,7 +119,7 @@ export function peerStore(channel: FrameChannel, o: { id: string; serve?: Remote
   })
 
   async function sendMessage(kind: number, id: number, bytes: Uint8Array): Promise<void> {
-    const step = MAX_FRAME - FRAME_HEAD
+    const step = (channel.maxFrame ?? MAX_FRAME) - FRAME_HEAD
     let at = 0
     do {
       while (!closed && channel.bufferedAmount > HIGH_WATER) await new Promise<void>((r) => lowWaiters.push(r))
