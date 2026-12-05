@@ -29,6 +29,7 @@ const PAIRING_ERRORS = {
   closed: 'sync.pairErrClosed',
   'code-mismatch': 'sync.pairErrCodeMismatch',
   protocol: 'sync.pairErrProtocol',
+  timeout: 'sync.pairErrTimeout',
   'kem-unavailable': 'sync.pairErrKemUnavailable',
   'peer-kem-unavailable': 'sync.pairErrPeerKemUnavailable',
 } as const satisfies Record<PairingErrorCode, Key>

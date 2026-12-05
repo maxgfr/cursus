@@ -191,6 +191,15 @@ export class FakeNetwork {
     dc.emit('message', { data: typeof data === 'string' ? data : data.slice().buffer })
   }
 
+  /** Closes the channel on the `side` side at once, in the current task: the other device leaving. */
+  hangUp(side: Side): void {
+    const dc = [...this.connections.values()].find((c) => c.side === side && c.dc.peer !== null)?.dc
+    if (dc?.readyState !== 'open') throw new Error(`No open channel on the ${side} side`)
+    dc.readyState = 'closed'
+    dc.emit('close')
+    dc.peer?.close()
+  }
+
   /** Every binary message on the wire, in order. */
   binary(from?: Side): Uint8Array[] {
     return this.log

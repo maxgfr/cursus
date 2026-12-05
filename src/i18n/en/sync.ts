@@ -204,10 +204,12 @@ export const sync = {
     'The other device doesn’t have the same pairing code, or what was copied between them was changed. Start again with a new code.',
   pairErrProtocol:
     'Pairing stopped: a message between the devices was missing, unexpected or altered. Nothing was handed over. Start again on both devices.',
+  pairErrTimeout:
+    'The other device stopped answering before pairing finished. Nothing more was handed over. Start again on both devices.',
   pairErrKemUnavailable:
-    'This device couldn’t start the quantum-resistant key exchange, so nothing was handed over. Reload Cursus and try again.',
+    'This browser couldn’t run the quantum-resistant key exchange, so nothing was handed over. Reload Cursus and try again; if it keeps failing, update this device’s browser or system (pairing needs WebAssembly in a Web Worker).',
   pairErrPeerKemUnavailable:
-    'The other device couldn’t start the quantum-resistant key exchange, so nothing was handed over. Reload Cursus on it and try again.',
+    'The other device couldn’t run the quantum-resistant key exchange, so nothing was handed over. Reload Cursus on it and try again; if it keeps failing, update its browser or system.',
   errUnavailable: 'This backup can’t be opened on this device.',
   errNoState: 'The provider’s sign-in link is incomplete. Try connecting again.',
   errNoFolders: 'Folders aren’t available in this browser.',

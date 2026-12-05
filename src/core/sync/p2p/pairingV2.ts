@@ -27,6 +27,10 @@ const VERSION = 2
 /** FAIL reason: the KEM could not run on the sender. */
 const FAIL_KEM_UNAVAILABLE = 1
 const PROOF_BYTES = 32
+/** Largest hello accepted: this build's 4 bytes, and room for a later build's extensions. */
+export const MAX_HELLO_BYTES = 64
+/** Largest handshake message (a KEM key or ciphertext): nothing larger is read before the other device's proof. */
+export const MAX_HANDSHAKE_MESSAGE = 3 + Math.max(KEM_PUBLIC_KEY_BYTES, KEM_CIPHERTEXT_BYTES)
 
 /** This build's hello: 4 bytes, so main's peerStore would drop it even if it were listening (frames under 6 bytes). */
 export const HELLO_V2: Uint8Array<ArrayBuffer> = Uint8Array.of(MAGIC[0], MAGIC[1], HELLO, VERSION)
@@ -52,14 +56,17 @@ export const proofMessage = (proof: Uint8Array) => message(PROOF, proof)
 
 /**
  * Reads a handshake message, strictly: exact sizes, nothing else. A hello may carry a higher version and bytes after
- * it (a later build's extensions): this build answers as version 2, and the raw hello goes into the transcript.
+ * it (a later build's extensions, `MAX_HELLO_BYTES` in all): this build answers as version 2, and the raw hello goes
+ * into the transcript.
  */
 export function parseHandshake(data: string | Uint8Array): HandshakeMessage | null {
   if (typeof data === 'string' || data.length < 3 || data[0] !== MAGIC[0] || data[1] !== MAGIC[1]) return null
   const body = data.subarray(3)
   switch (data[2]) {
     case HELLO:
-      return body.length >= 1 && (body[0] ?? 0) >= VERSION ? { type: 'hello', version: body[0] ?? 0 } : null
+      return body.length >= 1 && data.length <= MAX_HELLO_BYTES && (body[0] ?? 0) >= VERSION
+        ? { type: 'hello', version: body[0] ?? 0 }
+        : null
     case KEY:
       return body.length === KEM_PUBLIC_KEY_BYTES ? { type: 'key', publicKey: body.slice() } : null
     case CIPHERTEXT:
@@ -178,6 +185,13 @@ const MAX_RECORDS = 2 ** 32
 export const MAX_BUNDLE = 16 * 1024 * 1024
 /** Largest amount of frames held for a `peerStore` that is not listening yet. */
 const MAX_EARLY_FRAMES = 64 * 1024 * 1024
+/**
+ * A bundle waits above this many bytes buffered (sealing or in the channel), and goes on once the channel reports
+ * `SEND_LOW_WATER`, as `peerStore` does: browsers close a data channel whose send buffer overflows (16 MiB in
+ * Chrome), and a bundle may be that large.
+ */
+export const SEND_HIGH_WATER = 1024 * 1024
+const SEND_LOW_WATER = 256 * 1024
 
 /** 96-bit nonce: 4 zero bytes | the record's 64-bit big-endian counter. Each key has its own counter. */
 function nonce(counter: number): Uint8Array<ArrayBuffer> {
@@ -212,7 +226,10 @@ export interface SecureSession {
  * Everything after the proofs. Records go out in the order they were handed over, each sealed under the next
  * counter; records come in strictly in order and each must open under the next expected counter, so an altered,
  * repeated, reordered or missing record fails to open. The first failure closes the channel for good (fail
- * closed): nothing after it is delivered.
+ * closed): nothing after it is delivered, nor anything received before it and not yet handed over.
+ *
+ * The other device leaving is not a failure: what it sent before is still opened and delivered, in order (a host
+ * may leave as soon as its bundle is handed to the channel); then the session ends, `closed`.
  */
 export function secureSession(o: {
   channel: SessionChannel
@@ -226,13 +243,19 @@ export function secureSession(o: {
   const receiving: Direction = o.role === 'host' ? 'guest->host' : 'host->guest'
   let sent = 0
   let received = 0
+  /** Set once the session has ended: failed, or closed with everything received delivered. */
   let dead: Error | null = null
+  /** Set once nothing more can be sent (the channel closed, or the session ended). */
+  let stopped: Error | null = null
   let chain: Promise<void> = Promise.resolve()
   /** Bytes handed over and not yet given to the channel (being sealed). */
   let queued = 0
-  let threshold = 0
+  let threshold = SEND_LOW_WATER
+  channel.bufferedAmountLowThreshold = threshold
   const frameListeners: ((f: Uint8Array) => void)[] = []
   const lowListeners: (() => void)[] = []
+  /** Bundle senders waiting for the buffer to drain. */
+  let drained: (() => void)[] = []
   const closeListeners: (() => void)[] = []
   let early: Uint8Array[] = []
   let earlyBytes = 0
@@ -244,30 +267,49 @@ export function secureSession(o: {
   let partBytes = 0
 
   const wakeSenders = (): void => {
+    const waiting = drained
+    drained = []
+    for (const cb of waiting) cb()
     for (const cb of [...lowListeners]) cb()
   }
   const maybeLow = (): void => {
     if (channel.bufferedAmount + queued <= threshold) wakeSenders()
   }
-  const fail = (err: Error): void => {
-    if (dead) return
+  /** Nothing more is sent; what was received is still opened and delivered. */
+  const stopSending = (err: Error): void => {
+    stopped ??= err
+    wakeSenders()
+  }
+  const end = (err: Error): void => {
     dead = err
-    // Nothing received is delivered once the session has failed, not even a bundle that arrived whole before.
-    early = []
-    parts = []
-    bundles.length = 0
-    heldBundleBytes = 0
-    o.close()
+    stopped ??= err
     bundleWaiter?.reject(err)
     bundleWaiter = null
     for (const cb of closeListeners) cb()
     wakeSenders()
   }
-  channel.addEventListener('close', () => fail(new PairingError('The other device left', 'closed')))
+  /** An altered or unexpected record: nothing is delivered from now on, not even a bundle that arrived whole. */
+  const fail = (err: Error): void => {
+    if (dead) return
+    early = []
+    parts = []
+    bundles.length = 0
+    heldBundleBytes = 0
+    o.close()
+    end(err)
+  }
+  /** The channel closed and everything received before was delivered; an unfinished bundle is dropped. */
+  const finish = (err: Error): void => {
+    if (dead) return
+    parts = []
+    partBytes = 0
+    end(err)
+  }
+  channel.addEventListener('close', () => stopSending(new PairingError('The other device left', 'closed')))
   channel.addEventListener('bufferedamountlow', maybeLow)
 
   function seal(type: number, payload: Uint8Array): Promise<void> {
-    if (dead) return Promise.reject(dead)
+    if (stopped) return Promise.reject(stopped)
     if (sent >= MAX_RECORDS) {
       fail(new PairingError('Too many messages for one session', 'protocol'))
       return Promise.reject(dead)
@@ -288,16 +330,20 @@ export function secureSession(o: {
     const done = chain
       .then(async () => {
         const record = new Uint8Array(await sealed)
-        if (dead) throw dead
+        if (stopped) throw stopped
         channel.send(record)
       })
       .finally(() => {
         queued -= size
         maybeLow()
       })
-    chain = done.catch((e: unknown) =>
-      fail(e instanceof PairingError ? e : new PairingError('Sending failed', 'closed', { cause: e })),
-    )
+    // A record that cannot be sent: the channel is going (or gone). Stop sending, and close it so that what was
+    // received still drains and the session ends.
+    chain = done.catch((e: unknown) => {
+      if (stopped) return
+      stopSending(e instanceof PairingError ? e : new PairingError('Sending failed', 'closed', { cause: e }))
+      o.close()
+    })
     return done
   }
 
@@ -345,7 +391,14 @@ export function secureSession(o: {
   void (async () => {
     try {
       for (;;) {
-        const m = await o.next()
+        let m: string | Uint8Array
+        try {
+          m = await o.next()
+        } catch (e) {
+          // The channel closed and every message received before was handled: the session ends here.
+          finish(e instanceof Error ? e : new PairingError('The other device left', 'closed'))
+          return
+        }
         if (dead) return
         if (typeof m === 'string') throw new PairingError('Unencrypted text after the proofs', 'protocol')
         if (m.length < RECORD_OVERHEAD || m.length > MAX_FRAME) throw new PairingError('Malformed record', 'protocol')
@@ -404,15 +457,19 @@ export function secureSession(o: {
 
   return {
     frames,
-    sendBundle(b) {
+    async sendBundle(b) {
       const bytes = enc.encode(JSON.stringify(b))
       const sends: Promise<void>[] = []
       for (let at = 0; at < bytes.length || at === 0; at += MAX_RECORD_PAYLOAD) {
-        const end = at + MAX_RECORD_PAYLOAD >= bytes.length
-        sends.push(seal(end ? BUNDLE_END : BUNDLE_PART, bytes.subarray(at, at + MAX_RECORD_PAYLOAD)))
-        if (end) break
+        while (!stopped && frames.bufferedAmount > SEND_HIGH_WATER)
+          await new Promise<void>((resolve) => drained.push(resolve))
+        const last = at + MAX_RECORD_PAYLOAD >= bytes.length
+        const sending = seal(last ? BUNDLE_END : BUNDLE_PART, bytes.subarray(at, at + MAX_RECORD_PAYLOAD))
+        sending.catch(() => undefined)
+        sends.push(sending)
+        if (last) break
       }
-      return Promise.all(sends).then(() => undefined)
+      await Promise.all(sends)
     },
     receiveBundle() {
       const held = bundles.shift()

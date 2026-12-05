@@ -16,6 +16,7 @@ import {
   HELLO_V2,
   keyMessage,
   MAX_BUNDLE,
+  MAX_HANDSHAKE_MESSAGE,
   MAX_RECORD_PAYLOAD,
   parseHandshake,
   RECORD_OVERHEAD,
@@ -226,7 +227,10 @@ describe('an active attacker between two devices of this version', () => {
       const { hostLink, guestLink } = await pair({ network, handshakeTimeoutMs: 200 })
       const [h, g] = await Promise.all([settle(hostLink), settle(guestLink)])
       expect([h.ok, g.ok]).toEqual([false, false])
-      expect([codeOf(!h.ok && h.error), codeOf(!g.ok && g.error)]).toContain('protocol')
+      // The host's hello stripped: the guest reads a KEM key first (`protocol`). The guest's: the host waits for
+      // a first message that never comes, and the guest for a key the host never sends (`timeout`, both).
+      const expected = side === 'offerer' ? 'protocol' : 'timeout'
+      expect([codeOf(!h.ok && h.error), codeOf(!g.ok && g.error)]).toContain(expected)
       expect(network.texts()).toEqual([])
     }
   })
@@ -372,12 +376,13 @@ describe('an active attacker between two devices of this version', () => {
 })
 
 describe('what a device holds for the other is bounded', () => {
-  test('before the proofs: a flood from the other device stops the pairing', async () => {
+  test('before the proofs: a flood of messages, each of a handshake message size, stops the pairing', async () => {
     const network = new FakeNetwork()
-    const junk = new Uint8Array(256 * 1024)
+    const junk = new Uint8Array(MAX_HANDSHAKE_MESSAGE)
+    const count = Math.ceil((32 * 1024 * 1024) / MAX_HANDSHAKE_MESSAGE) + 10
     network.tap = (m) =>
       m.from === 'answerer' && parseHandshake(m.data)?.type === 'hello'
-        ? [m.data, ...Array.from({ length: 140 }, () => junk)]
+        ? [m.data, ...Array.from({ length: count }, () => junk)]
         : [m.data]
     // The host is busy with its KEM (for far longer than the flood takes to arrive) while the flood arrives.
     const { hostLink } = await pair({ network, hostKem: slowKem(pqKem, 1000) })

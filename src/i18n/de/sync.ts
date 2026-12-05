@@ -215,10 +215,12 @@ export const sync = {
     'Das andere Gerät hat nicht denselben Kopplungscode, oder was zwischen ihnen kopiert wurde, wurde verändert. Starte neu mit einem neuen Code.',
   pairErrProtocol:
     'Koppeln abgebrochen: Eine Nachricht zwischen den Geräten fehlte, kam unerwartet oder wurde verändert. Es wurde nichts übergeben. Starte auf beiden Geräten neu.',
+  pairErrTimeout:
+    'Das andere Gerät hat nicht mehr geantwortet, bevor das Koppeln fertig war. Es wurde nichts weiter übergeben. Starte auf beiden Geräten neu.',
   pairErrKemUnavailable:
-    'Dieses Gerät konnte den quantensicheren Schlüsselaustausch nicht starten, daher wurde nichts übergeben. Lade Cursus neu und versuche es noch einmal.',
+    'Dieser Browser konnte den quantensicheren Schlüsselaustausch nicht ausführen, daher wurde nichts übergeben. Lade Cursus neu und versuche es noch einmal; klappt es weiterhin nicht, aktualisiere den Browser oder das System dieses Geräts (Koppeln braucht WebAssembly in einem Web Worker).',
   pairErrPeerKemUnavailable:
-    'Das andere Gerät konnte den quantensicheren Schlüsselaustausch nicht starten, daher wurde nichts übergeben. Lade Cursus dort neu und versuche es noch einmal.',
+    'Das andere Gerät konnte den quantensicheren Schlüsselaustausch nicht ausführen, daher wurde nichts übergeben. Lade Cursus dort neu und versuche es noch einmal; klappt es weiterhin nicht, aktualisiere dort den Browser oder das System.',
   errUnavailable: 'Dieses Ziel lässt sich auf diesem Gerät nicht öffnen.',
   errNoState: 'Der Anmeldelink des Anbieters ist unvollständig. Verbinde dich erneut.',
   errNoFolders: 'Ordner sind in diesem Browser nicht verfügbar.',

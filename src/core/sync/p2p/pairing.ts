@@ -8,6 +8,7 @@ import {
   type HandshakeMessage,
   HELLO_V2,
   keyMessage,
+  MAX_HANDSHAKE_MESSAGE,
   PROTOCOL_V2,
   parseHandshake,
   proofMessage,
@@ -46,10 +47,13 @@ export const CODE_BITS = CODE_LENGTH * 5
 const GATHER_TIMEOUT_MS = 3000
 /** Covers two KEM operations in workers that may have to start (each bounded by `connectKem`'s own timeout). */
 const HANDSHAKE_TIMEOUT_MS = 60_000
+/** How long a device waits for the bundle once it asks for it, so a device that stops sending never holds it. */
+const BUNDLE_TIMEOUT_MS = 60_000
 /**
- * The most the other device may queue before the handshake is over. Before its proof is checked it is not trusted:
- * this bounds what it can make this device hold. Generous, since a device that has checked this one's proof may send
- * its bundle (at most `MAX_BUNDLE` in `pairingV2.ts`) while this one is still checking its proof.
+ * The most the other device may send before the handshake is over (whether it was read at once or queued). Before
+ * its proof is checked it is not trusted: this bounds what it can make this device hold. Generous, since a device
+ * that has checked this one's proof may send its bundle (at most `MAX_BUNDLE` in `pairingV2.ts`) while this one is
+ * still checking its proof. Until its proof has arrived, no message may be larger than a handshake message.
  */
 const MAX_HANDSHAKE_INBOX = 32 * 1024 * 1024
 const PROOF_TAG = 'cursus-pair/1'
@@ -132,6 +136,8 @@ export interface RtcEnv {
   gatherTimeoutMs?: number
   /** How long the handshake may take once the channel is open (it covers starting the KEM worker). */
   handshakeTimeoutMs?: number
+  /** How long `receiveBundle` waits for the bundle. */
+  bundleTimeoutMs?: number
 }
 
 /** Waits for complete ICE gathering, or settles for what was gathered after the timeout. */
@@ -146,11 +152,27 @@ async function gathered(pc: RTCPeerConnection, timeoutMs: number): Promise<strin
       })
     })
   const sdp = pc.localDescription?.sdp
-  if (!sdp) throw new PairingError('No local description')
+  if (!sdp) throw new PairingError('No local description', 'open')
   return sdp
 }
 
 type Message = string | Uint8Array
+
+/** Size of a message in bytes: a text message counts in UTF-8, as it crossed the channel. */
+function byteLength(m: Message): number {
+  if (typeof m !== 'string') return m.length
+  let n = 0
+  for (let i = 0; i < m.length; i++) {
+    const c = m.charCodeAt(i)
+    if (c < 0x80) n += 1
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < m.length) {
+      n += 4
+      i++
+    } else n += 3
+  }
+  return n
+}
 
 function openLink(
   pc: RTCPeerConnection,
@@ -168,9 +190,11 @@ function openLink(
   let gone: PairingError | null = null
   /** Binary messages belong to the handshake until the other device turns out to speak cursus-pair/1. */
   let binaryToInbox = true
-  /** Until the link is handed over, what the inbox holds is bounded (`MAX_HANDSHAKE_INBOX`). */
+  /** Until the link is handed over, what the other device sends is bounded (`MAX_HANDSHAKE_INBOX`). */
   let handshaking = true
-  let inboxBytes = 0
+  let handshakeBytes = 0
+  /** Whether the other device's proof has arrived (after it, records may follow, larger than any handshake message). */
+  let proofArrived = false
   const stop = (err: PairingError): void => {
     gone ??= err
     waiter?.reject(gone)
@@ -182,13 +206,16 @@ function openLink(
     else if (e.data instanceof ArrayBuffer && binaryToInbox) m = new Uint8Array(e.data)
     else return
     if (gone) return
-    if (handshaking && !waiter) {
-      inboxBytes += m.length
-      if (inboxBytes > MAX_HANDSHAKE_INBOX) {
+    if (handshaking) {
+      const size = byteLength(m)
+      handshakeBytes += size
+      if (handshakeBytes > MAX_HANDSHAKE_INBOX || (!proofArrived && size > MAX_HANDSHAKE_MESSAGE)) {
         inbox.length = 0
         stop(new PairingError('The other device sent too much during pairing', 'protocol'))
         return
       }
+      // A cursus-pair/1 proof is text; a cursus-pair/2 one, a PROOF message.
+      if (typeof m === 'string' || parseHandshake(m)?.type === 'proof') proofArrived = true
     }
     if (waiter) {
       const w = waiter
@@ -199,10 +226,7 @@ function openLink(
   dc.addEventListener('close', () => stop(new PairingError('Channel closed during pairing', 'closed')))
   const next = (): Promise<Message> => {
     const m = inbox.shift()
-    if (m !== undefined) {
-      if (handshaking) inboxBytes -= m.length
-      return Promise.resolve(m)
-    }
+    if (m !== undefined) return Promise.resolve(m)
     if (gone) return Promise.reject(gone)
     return new Promise((resolve, reject) => {
       waiter = { resolve, reject }
@@ -304,7 +328,12 @@ function openLink(
       })
       ciphertext = sealed.ciphertext
       sharedSecret = sealed.sharedSecret
-      dc.send(ciphertextMessage(ciphertext))
+      try {
+        dc.send(ciphertextMessage(ciphertext))
+      } catch (e) {
+        sharedSecret.fill(0)
+        throw e
+      }
     }
     const keys = await deriveSession(
       sharedSecret,
@@ -341,7 +370,7 @@ function openLink(
   }).then(async () => {
     // A device of either version answers at once; one that goes silent mid-handshake must not hold the pairing.
     const timer = setTimeout(
-      () => stop(new PairingError('The other device stopped answering during pairing', 'protocol')),
+      () => stop(new PairingError('The other device stopped answering during pairing', 'timeout')),
       env.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
     )
     try {
@@ -360,16 +389,40 @@ function openLink(
         }
       })()
       handshaking = false
-      inboxBytes = 0
-      return link
+      return withBundleTimeout(link, env.bundleTimeoutMs ?? BUNDLE_TIMEOUT_MS)
     } catch (e) {
-      if (gone?.code === 'protocol') close()
+      if (gone?.code === 'protocol' || gone?.code === 'timeout') close()
       // Every failure is a PairingError, so the screens can say why (a send on a channel that just closed throws).
       throw e instanceof PairingError ? e : new PairingError('Channel closed during pairing', 'closed', { cause: e })
     } finally {
       clearTimeout(timer)
     }
   })
+}
+
+/** `receiveBundle` gives up after `ms`, and closes the link: the other device stopped before its bundle was whole. */
+function withBundleTimeout(link: PeerLink, ms: number): PeerLink {
+  return {
+    ...link,
+    receiveBundle() {
+      return new Promise<PairingBundle>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          link.close()
+          reject(new PairingError('The other device stopped before sending everything', 'timeout'))
+        }, ms)
+        link.receiveBundle().then(
+          (b) => {
+            clearTimeout(timer)
+            resolve(b)
+          },
+          (e: unknown) => {
+            clearTimeout(timer)
+            reject(e)
+          },
+        )
+      })
+    },
+  }
 }
 
 function newConnection(env: RtcEnv): { pc: RTCPeerConnection; dc: RTCDataChannel } {

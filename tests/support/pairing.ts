@@ -45,6 +45,7 @@ export async function pair(
     hostCode?: string
     guestCode?: string
     handshakeTimeoutMs?: number
+    bundleTimeoutMs?: number
   } = {},
 ): Promise<{ network: FakeNetwork; hostLink: Promise<AnyLink>; guestLink: Promise<AnyLink> }> {
   const network = o.network ?? new FakeNetwork()
@@ -53,6 +54,7 @@ export async function pair(
     RTCPeerConnection: network.RTCPeerConnection,
     kem: kem ?? pqKem,
     handshakeTimeoutMs: o.handshakeTimeoutMs,
+    bundleTimeoutMs: o.bundleTimeoutMs,
   })
   const host = await impl(o.host).hostPairing(env(o.hostKem), o.hostCode ?? CODE)
   const guest = await impl(o.guest).joinPairing(env(o.guestKem), o.guestCode ?? CODE, host.offer)

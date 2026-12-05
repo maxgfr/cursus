@@ -217,10 +217,12 @@ export const sync = {
     'L’autre appareil n’a pas le même code d’association, ou ce qui a été recopié entre eux a été modifié. Recommencez avec un nouveau code.',
   pairErrProtocol:
     'Association interrompue : un message entre les appareils manquait, était inattendu ou a été modifié. Rien n’a été transmis. Recommencez sur les deux appareils.',
+  pairErrTimeout:
+    'L’autre appareil a cessé de répondre avant la fin de l’association. Rien de plus n’a été transmis. Recommencez sur les deux appareils.',
   pairErrKemUnavailable:
-    'Cet appareil n’a pas pu lancer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus et réessayez.',
+    'Ce navigateur n’a pas pu effectuer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus et réessayez ; si cela échoue encore, mettez à jour le navigateur ou le système de cet appareil (l’association a besoin de WebAssembly dans un Web Worker).',
   pairErrPeerKemUnavailable:
-    'L’autre appareil n’a pas pu lancer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus sur l’autre appareil et réessayez.',
+    'L’autre appareil n’a pas pu effectuer l’échange de clés résistant aux ordinateurs quantiques, donc rien n’a été transmis. Rechargez Cursus sur l’autre appareil et réessayez ; si cela échoue encore, mettez à jour son navigateur ou son système.',
   errUnavailable: 'Cette sauvegarde ne peut pas être ouverte sur cet appareil.',
   errNoState: 'Le lien de connexion du fournisseur est incomplet. Reconnectez-vous.',
   errNoFolders: 'Les dossiers ne sont pas disponibles dans ce navigateur.',
