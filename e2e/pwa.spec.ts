@@ -69,7 +69,7 @@ test('the manifest is installable and relative to the base', async ({ page, requ
   expect(csp).toMatch(/connect-src [^;]*http:\/\/localhost:\*/)
   expect(csp).toMatch(/connect-src [^;]*http:\/\/127\.0\.0\.1:\*/)
   expect(csp).not.toContain("'unsafe-inline' 'wasm-unsafe-eval'")
-  // pqbox's WebAssembly (Argon2id of key files) runs in a same-origin module worker.
+  // pqbox's WebAssembly (Argon2id of key files, the pairing KEM) runs in same-origin module workers.
   expect(csp).toMatch(/script-src [^;]*'wasm-unsafe-eval'/)
   expect(csp).toMatch(/worker-src [^;]*'self'/)
 })
@@ -127,6 +127,9 @@ test('the app works offline from the precache, without CSP violations', async ({
   expect(cached.some((u) => /\/index\.html(\?|$)/.test(u))).toBe(true)
   expect(cached.some((u) => /KaTeX_Main-Regular.*\.woff2$/.test(u))).toBe(true)
   expect(cached.some((u) => u.endsWith('.bcmap'))).toBe(true)
+  // pqbox's workers (Argon2id of key files, the pairing KEM): pairing works on a LAN without internet access.
+  expect(cached.some((u) => /\/assets\/argon2id\.worker-[\w-]+\.js$/.test(u))).toBe(true)
+  expect(cached.some((u) => /\/assets\/kem\.worker-[\w-]+\.js$/.test(u))).toBe(true)
   expect(cached.some((u) => /apple-splash/.test(u))).toBe(false)
   await context.setOffline(true)
   await openToday(page)
