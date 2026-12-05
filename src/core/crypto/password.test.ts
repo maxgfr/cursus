@@ -3,6 +3,7 @@ import { seededRng } from '../ports/rng'
 import { GUARD_KEY, guardOf } from '../storage/guard'
 import { memoryStore } from '../storage/memoryStore'
 import { secretsVault } from '../storage/secrets'
+import { argon2id } from './argon2id'
 import { createKeyring, PASSPHRASE_MIN_LENGTH } from './keyring'
 import { changePassword, passwordAsPassphrase } from './password'
 
@@ -14,7 +15,7 @@ async function setup(password = PASSWORD) {
   const guard = guardOf(store, seededRng(7), ITER)
   await guard.set(password)
   const ring = (destId: string, seed: number) =>
-    createKeyring({ secrets: secretsVault(store), destId, rng: seededRng(seed), iterations: ITER })
+    createKeyring({ secrets: secretsVault(store), destId, rng: seededRng(seed), iterations: ITER, argon2id })
   return { store, guard, ring }
 }
 
@@ -25,6 +26,7 @@ async function stranger(files: Awaited<ReturnType<ReturnType<typeof createKeyrin
     destId: 'd',
     rng: seededRng(99),
     iterations: ITER,
+    argon2id,
   })
   await other.learn(files)
   return other

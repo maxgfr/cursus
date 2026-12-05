@@ -88,6 +88,10 @@ export const sync = {
   editKeys: 'Update keys',
   unlock: 'Unlock',
   passphraseWrong: 'That passphrase doesn’t open this backup.',
+  passphraseNewer:
+    'This passphrase opens none of the key files this version can read, and the backup also holds key files from a newer version of Cursus. Update the app (close it and open it again), then unlock again. Nothing was changed.',
+  passphraseKdf:
+    'This device could not check the passphrase (often short of memory). Nothing was changed: close other apps or tabs, then try again.',
   remove: 'Remove from this device',
   removeBody: 'This device stops syncing with it. Nothing in the backup is deleted.',
   removeConfirm: 'Remove',

@@ -24,6 +24,7 @@ import { secretsVault } from '../../src/core/storage/secrets'
 import { createSyncEngine, type SyncEngineImpl } from '../../src/core/sync/engine'
 import { type FaultyRemote, faultyRemote } from '../../src/core/sync/providers/faulty'
 import { MemoryBucket, memoryRemote } from '../../src/core/sync/providers/memory'
+import { cheapArgon2id } from '../support/argon2id'
 import { InvariantError } from './invariants'
 import { Oracle } from './oracle'
 
@@ -303,6 +304,7 @@ export class SimDevice {
         destId: this.faultsFor(d.name).id,
         rng: this.world.rng,
         iterations: PBKDF2_TEST_ITERATIONS,
+        argon2id: cheapArgon2id,
       })
       this.keyrings.set(dest, k)
     }

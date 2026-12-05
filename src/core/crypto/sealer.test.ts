@@ -8,13 +8,20 @@ import { KeyUnavailableError } from '../sync/engine'
 import { all, device, world } from '../sync/harness.test'
 import { faultyRemote } from '../sync/providers/faulty'
 import { memoryRemote } from '../sync/providers/memory'
+import { argon2id } from './argon2id'
 import { createKeyring } from './keyring'
 import { CRSE, createSealer, isSealed, removePlaintextRoot, SealError, sealDestination } from './sealer'
 
 const ITER = 1000
 
 function keyring(seed: number, destId: string) {
-  return createKeyring({ secrets: secretsVault(memoryStore()), destId, rng: seededRng(seed), iterations: ITER })
+  return createKeyring({
+    secrets: secretsVault(memoryStore()),
+    destId,
+    rng: seededRng(seed),
+    iterations: ITER,
+    argon2id,
+  })
 }
 
 /** Every object of a root, except the markers, must be sealed. */

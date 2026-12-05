@@ -513,6 +513,77 @@ async function keyFilesIn(bucket: string): Promise<number> {
   return [...(await res.text()).matchAll(/<Key>[^<]*\/keys\/[^<]*\.json<\/Key>/g)].length
 }
 
+/** Segments the emulator holds under a bucket's encrypted copy. */
+async function sealedSegmentsIn(bucket: string): Promise<number> {
+  const admin = new AwsClient({ ...S3, service: 's3' })
+  const res = await admin.fetch(`${S3.endpoint}/${bucket}?list-type=2&prefix=cursus-sealed/seg/`)
+  expect(res.status).toBe(200)
+  return [...(await res.text()).matchAll(/<Key>[^<]*\.seg<\/Key>/g)].length
+}
+
+test('another device opens the encrypted copy with its passphrase, in a worker, and adds a version-2 key file', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(150_000)
+  const bucket = await newBucket()
+  await createCourse(page, 'Toxicology')
+  await addS3(page, bucket)
+  await open(page, '#/settings/security?at=encryption', 'Security')
+  await page.getByLabel('Encryption passphrase').fill('correct horse battery')
+  await page.getByLabel('Repeat passphrase').fill('correct horse battery')
+  await page.getByLabel('Repeat passphrase').press('Enter')
+  await expect(page.getByText(/objects? encrypted\./)).toBeVisible({ timeout: 60_000 })
+  expect(await keyFilesIn(bucket)).toBe(1) // version 1, which every build reads
+  // The course reaches the encrypted copy (sealed by the copy, or by this device's next round).
+  await expect.poll(() => sealedSegmentsIn(bucket), { timeout: 60_000 }).toBeGreaterThan(0)
+
+  // A new device of the same project adds the encrypted copy as a plain S3 bucket: it finds the key file.
+  const use = test.info().project.use
+  const context = await browser.newContext({
+    baseURL,
+    storageState: {
+      cookies: [],
+      origins: [{ origin: new URL(baseURL ?? '').origin, localStorage: [{ name: 'cursus:onboarded', value: '1' }] }],
+    },
+    ...(use.viewport ? { viewport: use.viewport } : {}),
+    ...(use.userAgent ? { userAgent: use.userAgent } : {}),
+    ...(use.isMobile !== undefined && use.defaultBrowserType !== 'firefox' ? { isMobile: use.isMobile } : {}),
+    ...(use.hasTouch !== undefined ? { hasTouch: use.hasTouch } : {}),
+  })
+  const other = await context.newPage()
+  const errors: string[] = []
+  other.on('console', (m) => {
+    if (m.type() === 'error' && /Content Security Policy|WebAssembly|wasm/i.test(m.text())) errors.push(m.text())
+  })
+  await open(other, '#/settings/sync', 'Sync & backup')
+  const dialog = await fillS3(other, { endpoint: S3.endpoint, bucket })
+  await dialog.getByLabel('Folder prefix').fill('cursus-sealed')
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const item = other.getByRole('listitem').filter({ hasText: 'Passphrase needed on this device' }).first()
+  await expect(item).toBeVisible({ timeout: 30_000 })
+  await item.click()
+  const sheet = other.getByRole('dialog')
+  // A wrong passphrase says so, and changes nothing.
+  await sheet.getByLabel('Encryption passphrase').fill('not the passphrase')
+  await sheet.getByRole('button', { name: 'Unlock' }).click()
+  await expect(sheet.getByText('That passphrase doesn’t open this backup.')).toBeVisible({ timeout: 30_000 })
+  expect(await keyFilesIn(bucket)).toBe(1)
+  // The right one opens the version-1 file; Argon2id (pqbox, in its worker) wraps the same key in version 2.
+  await sheet.getByLabel('Encryption passphrase').fill('correct horse battery')
+  await sheet.getByRole('button', { name: 'Unlock' }).click()
+  await expect.poll(() => keyFilesIn(bucket), { timeout: 60_000 }).toBe(2)
+  await expect(sheet.getByText('That passphrase doesn’t open this backup.')).toBeHidden()
+  // The locked first round listed the copy without reading it: a verification lists it again in full.
+  await sheet.getByRole('button', { name: 'Verify' }).click()
+  await other.goto('./#/courses')
+  await expect(other.getByRole('main').getByRole('link', { name: /Toxicology/ })).toBeVisible({ timeout: 30_000 })
+  expect(errors).toEqual([])
+  await context.close()
+})
+
 test('the app password encrypts a backup; changing it adds a key for the new one, removing it keeps the encryption', async ({
   page,
 }) => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { seededRng } from '../ports/rng'
 import { memoryStore } from '../storage/memoryStore'
 import { secretsVault } from '../storage/secrets'
+import { argon2id } from './argon2id'
 import { deriveKek, fromBase64, PBKDF2_ITERATIONS, randomBytes, toBase64 } from './kdf'
 import { createKeyring, keyFileKey, parseEnvelope } from './keyring'
 
@@ -10,7 +11,7 @@ const ITER = 1000
 function ring(seed = 1, store = memoryStore(), destId = 'dest-1') {
   return {
     store,
-    ring: createKeyring({ secrets: secretsVault(store), destId, rng: seededRng(seed), iterations: ITER }),
+    ring: createKeyring({ secrets: secretsVault(store), destId, rng: seededRng(seed), iterations: ITER, argon2id }),
   }
 }
 
@@ -57,7 +58,13 @@ describe('keyring', () => {
     expect(await r.byId(f.keyId)).not.toBeNull()
     expect(await r.byId('0000000000000000')).toBeNull()
     // another session on the same device: no passphrase needed
-    const again = createKeyring({ secrets: secretsVault(store), destId: 'dest-1', rng: seededRng(9), iterations: ITER })
+    const again = createKeyring({
+      secrets: secretsVault(store),
+      destId: 'dest-1',
+      rng: seededRng(9),
+      iterations: ITER,
+      argon2id,
+    })
     expect((await again.current())?.id).toBe(f.keyId)
     expect((await again.files()).map((x) => x.key)).toEqual([f.key])
   })
@@ -74,7 +81,8 @@ describe('keyring', () => {
     expect((await b.current())?.id).toBe(f.keyId)
     expect(await b.unlock('right')).toBe(0)
     await b.learn([f])
-    expect((await b.files()).length).toBe(1)
+    // The version-1 file, and the version-2 file the unlock added next to it; learning f again adds nothing.
+    expect((await b.files()).length).toBe(2)
     await b.lock()
     expect(await b.current()).toBeNull()
   })

@@ -1,0 +1,1 @@
+{"v":1,"keyId":"51da211cda1d91c6","kdf":{"alg":"PBKDF2-SHA256","iterations":600000,"salt":"QLa+wd1po5l6hEFqAV2n0A=="},"wrap":{"alg":"AES-GCM","iv":"ZvaDBmY3llXavq6t","data":"xJHpg6fmG60hk5UXP2dHvEBlFSOabVWVaxmxI8RcoZNbvyPWS8hb2WwKcPuOqYcD"}}

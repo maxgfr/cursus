@@ -93,6 +93,10 @@ export const sync = {
   editKeys: 'Schlüssel ändern',
   unlock: 'Entsperren',
   passphraseWrong: 'Diese Passphrase öffnet dieses Ziel nicht.',
+  passphraseNewer:
+    'Diese Passphrase öffnet keine der Schlüsseldateien, die diese Version lesen kann, und das Ziel enthält auch Schlüsseldateien einer neueren Version von Cursus. Aktualisieren Sie die App (schließen und wieder öffnen) und entsperren Sie erneut. Nichts wurde geändert.',
+  passphraseKdf:
+    'Dieses Gerät konnte die Passphrase nicht prüfen (oft fehlt Arbeitsspeicher). Nichts wurde geändert: Schließen Sie andere Apps oder Tabs und versuchen Sie es erneut.',
   remove: 'Von diesem Gerät entfernen',
   removeBody: 'Dieses Gerät synchronisiert nicht mehr damit. Auf dem Ziel wird nichts gelöscht.',
   removeConfirm: 'Entfernen',
