@@ -349,15 +349,12 @@ describe('an active attacker between two devices of this version', () => {
       return [t]
     })
     const got: number[] = []
-    let closed = false
     guest.frames.onFrame((f) => got.push(f[0] ?? -1))
-    guest.frames.onClose(() => {
-      closed = true
-    })
+    const closed = new Promise<void>((resolve) => guest.frames.onClose(resolve))
     for (let i = 0; i < 10; i++) host.frames.send(Uint8Array.of(i, 1, 2, 3, 4, 5, 6))
-    await tick(20)
+    await closed
+    await tick(20) // the intact records sent after the tampered one have had time to arrive
     expect(got).toEqual([0, 1, 2])
-    expect(closed).toBe(true)
     await expect(guest.receiveBundle()).rejects.toMatchObject({ code: 'protocol' })
   })
 
@@ -382,22 +379,24 @@ describe('what a device holds for the other is bounded', () => {
       m.from === 'answerer' && parseHandshake(m.data)?.type === 'hello'
         ? [m.data, ...Array.from({ length: 140 }, () => junk)]
         : [m.data]
-    // The host is busy with its KEM while the flood arrives.
-    const { hostLink } = await pair({ network, hostKem: slowKem(pqKem, 100) })
+    // The host is busy with its KEM (for far longer than the flood takes to arrive) while the flood arrives.
+    const { hostLink } = await pair({ network, hostKem: slowKem(pqKem, 1000) })
     const h = await settle(hostLink)
     expect(codeOf(!h.ok && h.error)).toBe('protocol')
     expect(String(!h.ok && h.error)).toContain('too much')
-  })
+  }, 20_000)
 
   test('bundles nobody asked for: past MAX_BUNDLE in all, the session fails and none is delivered', async () => {
     const { hostLink, guestLink } = await pair()
     const [host, guest] = (await Promise.all([hostLink, guestLink])) as [PeerLink, PeerLink]
     const half = { destinations: [], secrets: { s: 'x'.repeat(MAX_BUNDLE / 2 + 1024) } }
+    // Asked for only once the session has failed: the first bundle, whole before the failure, is not delivered.
+    const failed = new Promise<void>((resolve) => guest.frames.onClose(resolve))
     await host.sendBundle(half)
     await host.sendBundle(half)
-    await tick(50)
+    await failed
     await expect(guest.receiveBundle()).rejects.toMatchObject({ code: 'protocol' })
-  })
+  }, 30_000)
 })
 
 describe('the KEM in its worker, during a pairing', () => {
