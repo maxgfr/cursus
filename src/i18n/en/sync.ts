@@ -193,6 +193,21 @@ export const sync = {
   pairSent: { one: '{count} backup sent.', other: '{count} backups sent.' },
   pairReceived: { one: '{count} backup received. Syncing…', other: '{count} backups received. Syncing…' },
   pairPrivacy: 'Both devices must be on the same network. The code proves it’s really your other device.',
+  pairClassical:
+    'This pairing is not quantum-resistant: the other device runs an earlier version of Cursus. Update Cursus on it, then pair again.',
+  pairErrCodeFormat: 'The pairing code is 13 letters or digits, as the first device shows it.',
+  pairErrSignal: 'This invitation or reply is incomplete. Copy it again, in full, from the other device.',
+  pairErrOpen:
+    'The devices couldn’t reach each other. Both must be on the same network, and a guest network may keep them apart.',
+  pairErrClosed: 'The other device left before pairing finished. Start again on both devices.',
+  pairErrCodeMismatch:
+    'The other device doesn’t have the same pairing code, or what was copied between them was changed. Start again with a new code.',
+  pairErrProtocol:
+    'Pairing stopped: a message between the devices was missing, unexpected or altered. Nothing was handed over. Start again on both devices.',
+  pairErrKemUnavailable:
+    'This device couldn’t start the quantum-resistant key exchange, so nothing was handed over. Reload Cursus and try again.',
+  pairErrPeerKemUnavailable:
+    'The other device couldn’t start the quantum-resistant key exchange, so nothing was handed over. Reload Cursus on it and try again.',
   errUnavailable: 'This backup can’t be opened on this device.',
   errNoState: 'The provider’s sign-in link is incomplete. Try connecting again.',
   errNoFolders: 'Folders aren’t available in this browser.',

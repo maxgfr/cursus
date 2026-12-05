@@ -203,6 +203,22 @@ export const sync = {
   pairReceived: { one: '{count} Ziel empfangen. Synchronisiere …', other: '{count} Ziele empfangen. Synchronisiere …' },
   pairPrivacy:
     'Beide Geräte müssen im selben Netzwerk sein. Der Code beweist, dass es wirklich dein anderes Gerät ist.',
+  pairClassical:
+    'Diese Kopplung ist nicht quantensicher: Auf dem anderen Gerät läuft eine ältere Version von Cursus. Aktualisiere Cursus dort und kopple dann erneut.',
+  pairErrCodeFormat: 'Der Kopplungscode besteht aus 13 Buchstaben oder Ziffern, so wie das erste Gerät ihn anzeigt.',
+  pairErrSignal:
+    'Diese Einladung oder Antwort ist unvollständig. Kopiere sie noch einmal vollständig vom anderen Gerät.',
+  pairErrOpen:
+    'Die Geräte konnten sich nicht erreichen. Beide müssen im selben Netzwerk sein, und ein Gastnetzwerk kann sie voneinander trennen.',
+  pairErrClosed: 'Das andere Gerät war weg, bevor das Koppeln fertig war. Starte auf beiden Geräten neu.',
+  pairErrCodeMismatch:
+    'Das andere Gerät hat nicht denselben Kopplungscode, oder was zwischen ihnen kopiert wurde, wurde verändert. Starte neu mit einem neuen Code.',
+  pairErrProtocol:
+    'Koppeln abgebrochen: Eine Nachricht zwischen den Geräten fehlte, kam unerwartet oder wurde verändert. Es wurde nichts übergeben. Starte auf beiden Geräten neu.',
+  pairErrKemUnavailable:
+    'Dieses Gerät konnte den quantensicheren Schlüsselaustausch nicht starten, daher wurde nichts übergeben. Lade Cursus neu und versuche es noch einmal.',
+  pairErrPeerKemUnavailable:
+    'Das andere Gerät konnte den quantensicheren Schlüsselaustausch nicht starten, daher wurde nichts übergeben. Lade Cursus dort neu und versuche es noch einmal.',
   errUnavailable: 'Dieses Ziel lässt sich auf diesem Gerät nicht öffnen.',
   errNoState: 'Der Anmeldelink des Anbieters ist unvollständig. Verbinde dich erneut.',
   errNoFolders: 'Ordner sind in diesem Browser nicht verfügbar.',
