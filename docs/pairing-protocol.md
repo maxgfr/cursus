@@ -38,8 +38,8 @@ refused.
 | 5 | `PROOF` | the sender's proof (32 bytes) |
 
 This build's hello is the 4 bytes `43 50 01 02`. A hello with a version below 2 is refused; one with a higher
-version (and bytes after it) is accepted, both devices speak version 2, and the hello goes into the transcript as
-it was received.
+version (and bytes after it, 64 bytes in all at most) is accepted, both devices speak version 2, and the hello goes
+into the transcript as it was received.
 
 The KEM is pqbox's `pqbox-max` suite: ML-KEM-1024 combined with ECDH P-384, so the shared secret (32 bytes) holds
 as long as either half does. The app runs it in a dedicated module Web Worker (`src/workers/kem.worker.ts`),
@@ -71,7 +71,10 @@ Because a device of this version never sends a cursus-pair/1 proof before it has
 version cannot be led into cursus-pair/1 by someone who does not know the code: neither of them would speak first.
 
 The whole handshake must finish within 60 s of the channel opening (enough for two KEM operations in workers that
-have to start). Until it does, a device holds at most 32 MiB of messages from the other one.
+have to start); otherwise it stops with `timeout`. Until it is over, the other device is not trusted, and what it
+sends is bounded: 32 MiB in all (whether read at once or queued, text counted in UTF-8 bytes), and, until its proof
+has arrived, no message larger than the largest handshake message (1674 bytes, a KEM key or ciphertext). Anything
+beyond stops the pairing with `protocol`.
 
 ## cursus-pair/2
 
@@ -94,6 +97,15 @@ host                                              guest
 If either device cannot run the KEM (pqbox did not load, its worker was blocked, stopped or stuck), it sends
 `FAIL` and stops with `kem-unavailable`; the other device stops with `peer-kem-unavailable`. Nothing is sent in
 clear, and neither falls back to cursus-pair/1.
+
+### Browser baseline
+
+cursus-pair/2 needs module Web Workers and WebAssembly compiled under the app's Content Security Policy
+(`script-src 'wasm-unsafe-eval'`, `worker-src 'self'`): Safari 16 (iOS and iPadOS 16), Chrome and Edge 97,
+Firefox 114, or later. pqbox's WebAssembly needs no SIMD. A browser below that baseline, or one where WebAssembly is
+turned off, cannot pair with a device of this version: by design there is no fallback to cursus-pair/1 once both
+devices have said hello. The Pair screen then says that the browser could not run the quantum-resistant exchange,
+to reload Cursus, and if that does not help, to update the browser or the system.
 
 ### Transcript
 
@@ -157,10 +169,20 @@ a key (and the keys are new for every pairing). A record is at most 64 KiB (`MAX
 at most 65 519 bytes, the bundle is split into as many records as it needs, and `peerStore` is told the smaller
 frame size (`maxFrame`). A direction carries at most 2³² records.
 
+A bundle (up to 16 MiB) is not handed to the channel at once: above 1 MiB buffered (being sealed or in the
+channel's send buffer) the sender waits for the channel to drain to 256 KiB, as `peerStore` does, since browsers
+close a data channel whose send buffer overflows (16 MiB in Chrome). `sendBundle` resolves once every record is
+handed to the channel.
+
 Records are opened strictly in order, each under the next expected counter: a record altered, repeated, reordered
 or lost fails to open. The first record that fails closes the channel for good (fail closed): nothing received
 after it is delivered, nor a bundle not yet asked for, and every pending `peerStore` request fails. A device holds
 at most 16 MiB of bundles nobody asked for yet, and 64 MiB of frames before its `peerStore` listens.
+
+The other device closing the channel is not a failure of the records: everything it sent before is still opened
+and delivered, in order (a host may leave as soon as its bundle is handed to the channel), then the session ends
+with `closed`; a bundle whose last part never came is not delivered. A device waits at most 60 s for a bundle it
+asks for (`timeout`, and the link is closed), whichever protocol is spoken.
 
 ## cursus-pair/1
 
@@ -198,6 +220,7 @@ is not authenticated for that reason only: it stops a pairing, it never lowers i
 
 **Not covered.**
 
+- A browser below the baseline above cannot pair with a device of this version at all (no fallback).
 - A device on an earlier build pairs with cursus-pair/1: the bundle and the library cross under DTLS only, and a
   recording of that pairing could be decrypted once a quantum computer exists. The app says so after pairing;
   updating the other device and pairing again is the remedy.

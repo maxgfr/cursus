@@ -123,6 +123,8 @@ which carry the destinations, their secrets and the library sync. A recording of
 later by a quantum computer, and a swapped KEM message or a stripped hello stops the pairing instead of weakening
 it. A device on an earlier build still pairs, classically (DTLS and the code proof only), and the app says so. The
 protocol, its negotiation and its threat model are in [docs/pairing-protocol.md](docs/pairing-protocol.md).
+Pairing with a device of this version needs module Web Workers and WebAssembly (Safari 16 on iOS and iPadOS,
+Chrome and Edge 97, Firefox 114, or later); an older browser cannot pair with it, and is told to update.
 
 The rest does not go through pqbox. Each item says why:
 
