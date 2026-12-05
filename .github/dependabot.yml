@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Security updates only: the limit of 0 turns off version-update pull requests, while Dependabot security
+  # updates (enabled in the repository settings) still open a pull request for each advisory.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: fix(deps)
