@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
 import * as Y from 'yjs'
+import { propertyRuns } from '../../../tests/support/propertyRuns'
 import { virtualClock } from '../ports/clock'
 import { seededRng } from '../ports/rng'
 import {
@@ -468,7 +469,7 @@ describe('drafts converge between two devices', () => {
           for (const c of cards) expect(a.w.cards.get(c)).toMatchObject({ draftId: id, sourceId })
         }
       }),
-      { numRuns: Number(process.env.FC_RUNS ?? 200) },
+      { numRuns: propertyRuns(200) },
     )
   })
 

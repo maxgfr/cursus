@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { expect, type Page, type Route, test } from '@playwright/test'
-import { configureAi } from './support/ai'
+import { configureAi, submitCardGeneration } from './support/ai'
 import { createCourse } from './support/page'
+import { expectSourcePersisted } from './support/persistence.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -162,7 +163,7 @@ test('slides: cards from one slide, or with some slides skipped, at a difficulty
   await sheet.getByRole('checkbox', { name: 'Slide 3 · Transport compared' }).uncheck()
   await expect(sheet.getByText('2 selected')).toBeVisible()
   await expect(sheet.getByTestId('deck-estimate')).toHaveText(/ · 2 slides · /)
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
 
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
   await expect(page.getByRole('main').getByRole('region', { name: /^Slide 2 \(2\)$/ })).toBeVisible()
@@ -205,7 +206,7 @@ test('slides: preview, cards for a range of slides, reviewed by slide in Suggest
   // This model sees pictures: no text-only notice.
   await expect(sheet.getByText(/^This model can’t see pictures/)).toHaveCount(0)
   expect(calls.questions).toHaveLength(0)
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
 
   // They arrive in « Suggested cards », by slide; one request for the slides chosen.
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
@@ -359,6 +360,8 @@ test('a PDF of slides with a text-only model: notice, offline state, stop and re
   await page.getByRole('main').getByRole('button', { name: 'Create cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
   await expect(sheet.getByText(/^This model can’t see pictures: the cards come from the text/)).toBeVisible()
+  // Finish loading the estimate and its lazy modules before deliberately going offline.
+  await expect(sheet.getByTestId('deck-estimate')).toBeVisible()
 
   // Offline: the document is there, creating cards waits for a connection.
   await context.setOffline(true)
@@ -366,7 +369,7 @@ test('a PDF of slides with a text-only model: notice, offline state, stop and re
   await expect(sheet.getByRole('button', { name: 'Create cards' })).toBeDisabled()
   await context.setOffline(false)
   await expect(sheet.getByRole('button', { name: 'Create cards' })).toBeEnabled()
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
 
   // Followed in « Suggested cards »: stopped, it waits to be resumed, even after a reload.
   const line = page.getByTestId('job-line')
@@ -422,7 +425,7 @@ test('a PDF of JPEG 2000, CCITT and JBIG2 scans and an unembedded font: read, an
   await expect(page.getByText('日本語の講義').first()).toBeVisible()
   await page.getByRole('main').getByRole('button', { name: 'Create cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
   await expect.poll(() => calls.questions.length).toBe(1)
 
   const urls = (calls.questions[0] as Body).messages.flatMap((m) =>
@@ -456,7 +459,7 @@ test('a PDF kept as a mere file is read in the app in place: same source, notes 
   await page.keyboard.type('Pumps need ATP.')
   // The reader loads again on a fresh page (a failed module load is remembered by the page).
   await page.unroute('**/pdf.worker*')
-  await page.waitForTimeout(300)
+  await expectSourcePersisted(page, 'Pumps need ATP.')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toContainText('Pumps need ATP.')
 

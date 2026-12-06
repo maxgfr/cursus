@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
+import { persisted } from './support/persistence.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -190,7 +191,9 @@ test('a created course appears in the course list, and Today asks for its first 
     await expect(row).toBeVisible()
   }
   // Survives a reload: the edit went through the local log.
-  await page.waitForTimeout(300)
+  await expect
+    .poll(() => persisted(page, (ws) => ws.courses.list().map((course) => course.title)))
+    .toContain('Makroökonomie II')
   await page.goto('./#/courses')
   await page.reload()
   await expect(page.getByRole('main').getByRole('link', { name: /Makroökonomie II/ })).toBeVisible()

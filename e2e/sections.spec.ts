@@ -1,6 +1,7 @@
 import { expect, type Page, type Route, test } from '@playwright/test'
 import { configureAi } from './support/ai'
 import { createCourse, isPhone, seriousViolations, typeInto, watchErrors } from './support/page.ts'
+import { expectCardDraftPersisted } from './support/persistence.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -553,7 +554,7 @@ test('A new card whose section went to the trash meanwhile is saved in the neare
   await page.getByRole('radio', { name: 'Cards' }).check()
   await page.getByRole('button', { name: 'New card' }).first().click()
   await typeInto(page, 'Front', 'Offer and acceptance?')
-  await page.waitForTimeout(400) // the draft is kept on the device a moment after typing
+  await expectCardDraftPersisted(page, 'Offer and acceptance?')
   const editor = page.url()
 
   await page.goBack()

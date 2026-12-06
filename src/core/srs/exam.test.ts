@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
+import { propertyRuns } from '../../../tests/support/propertyRuns'
 import type { Id, Rating } from '../contracts/workspace'
 import { EXAM_GAP, EXAM_SIZE, type ExamAnswer, examBatch, examNext, examProgress, examStruggled, knows } from './exam'
 import { type CardState, DAY_MS, newCardState } from './fsrs'
 
 const NOW = Date.UTC(2026, 9, 1, 12)
-const RUNS = { numRuns: Number(process.env.FC_RUNS ?? 100) }
+const RUNS = { numRuns: propertyRuns() }
 const ids = (n: number): Id[] => Array.from({ length: n }, (_, i) => `c${String(i).padStart(3, '0')}`)
 const a = (cardId: Id, rating: Rating): ExamAnswer => ({ cardId, rating })
 

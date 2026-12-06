@@ -14,9 +14,19 @@ describe('checkCoverage', () => {
     expect(r.ok).toBe(true)
     expect(r.results[0]).toMatchObject({ status: 'ok' })
   })
-  test('skips directories absent from the report', () => {
+  test('fails when a required directory is absent from the report', () => {
     const r = checkCoverage(rec('src/ui/x.ts', 0, 10), ['src/core/sync'])
-    expect(r.ok).toBe(true)
+    expect(r.ok).toBe(false)
     expect(r.results[0]).toEqual({ dir: 'src/core/sync', status: 'absent' })
+  })
+  test('fails when a required directory reports no lines', () => {
+    const r = checkCoverage(rec('src/core/log/a.ts', 0, 0), ['src/core/log'])
+    expect(r.ok).toBe(false)
+    expect(r.results[0]).toEqual({ dir: 'src/core/log', status: 'absent' })
+  })
+  test('every critical directory must be covered, not only those present', () => {
+    const r = checkCoverage(rec('src/core/log/a.ts', 10, 10))
+    expect(r.ok).toBe(false)
+    expect(r.results.map((dir) => dir.status)).toEqual(['ok', 'absent', 'absent', 'absent'])
   })
 })
