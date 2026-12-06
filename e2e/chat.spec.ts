@@ -346,6 +346,7 @@ async function openNote(page: Page) {
     .getByRole('link', { name: /Cell notes/ })
     .click()
   await expect(page.getByRole('heading', { level: 1, name: 'Cell notes' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Source' })).toContainText('Ribosomes build proteins.')
 }
 
 /** A quiz on Biology, on its own screen, its first question asked. */

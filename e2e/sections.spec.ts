@@ -119,6 +119,7 @@ test('Move: a note to another section, a section under another, and a cycle refu
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Write a note' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Untitled note' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Source' })).toBeVisible()
   await page.getByRole('button', { name: 'Move to…' }).click()
   const sheet = page.getByRole('dialog', { name: 'Move to' })
   await expect(sheet.getByRole('button', { name: 'Law (current)' })).toHaveAttribute('aria-current', 'location')
