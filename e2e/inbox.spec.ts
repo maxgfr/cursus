@@ -82,6 +82,18 @@ async function storedJobs(page: Page): Promise<number> {
   )
 }
 
+/** The lazy editor can replace its placeholder and move the actions below it during a click on WebKit. */
+async function openCells(page: Page) {
+  await page.goto('./#/courses')
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Biology/ })
+    .click()
+  await page.getByRole('radio', { name: 'Sources' }).check({ force: true })
+  await page.getByRole('main').getByRole('link', { name: /Cells/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Source' })).toContainText('A bilayer of lipids.')
+}
+
 /** Asks for cards on the note « Cells » of Biology (« Create cards »), which opens « Suggested cards » as they come. */
 async function suggest(page: Page) {
   await harness.seed(page, {
@@ -95,13 +107,7 @@ async function suggest(page: Page) {
   })
   const asked = await mockProvider(page)
   await configureAi(page, LLM)
-  await page.goto('./#/courses')
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: /Biology/ })
-    .click()
-  await page.getByRole('radio', { name: 'Sources' }).check({ force: true })
-  await page.getByRole('main').getByRole('link', { name: /Cells/ }).click()
+  await openCells(page)
   await page.getByRole('main').getByRole('button', { name: 'Suggest cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
   await expect(sheet.getByLabel('Course or section')).toHaveValue(/./)
@@ -128,13 +134,7 @@ test('a connection cut while cards are suggested is tried again on its own, with
     return route.fallback()
   })
   await configureAi(page, LLM)
-  await page.goto('./#/courses')
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: /Biology/ })
-    .click()
-  await page.getByRole('radio', { name: 'Sources' }).check({ force: true })
-  await page.getByRole('main').getByRole('link', { name: /Cells/ }).click()
+  await openCells(page)
   await page.getByRole('main').getByRole('button', { name: 'Suggest cards' }).click()
   await submitCardGeneration(page.getByRole('dialog', { name: 'Create cards' }))
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()

@@ -189,6 +189,7 @@ test('trashing a card, a source, a section or a course leaves no dead entry behi
   await page.getByRole('radio', { name: 'Sources' }).check()
   await page.getByRole('link', { name: new RegExp(NOTE) }).click()
   await at(page, NOTE, /#\/source\//)
+  await expect(page.getByRole('textbox', { name: 'Source' })).toBeVisible()
   await page.getByRole('button', { name: 'Move to trash' }).click()
   await at(page, 'Law', /#\/course\//)
   await page.goBack()
