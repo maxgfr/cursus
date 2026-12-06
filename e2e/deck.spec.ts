@@ -360,6 +360,8 @@ test('a PDF of slides with a text-only model: notice, offline state, stop and re
   await page.getByRole('main').getByRole('button', { name: 'Create cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
   await expect(sheet.getByText(/^This model can’t see pictures: the cards come from the text/)).toBeVisible()
+  // Finish loading the estimate and its lazy modules before deliberately going offline.
+  await expect(sheet.getByTestId('deck-estimate')).toBeVisible()
 
   // Offline: the document is there, creating cards waits for a connection.
   await context.setOffline(true)
