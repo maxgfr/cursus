@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 import { AwsClient } from 'aws4fetch'
+import { persisted } from './support/persistence.ts'
 
 // Settings screens of S-025. Destinations run against the S3 emulator of docker-compose.test.yml
 // (`bun scripts/with-s3.ts`); OAuth providers are faked with page.route.
@@ -454,8 +455,9 @@ test('review preferences are written only on Save; the theme on pick', async ({ 
   await daily.fill('15')
   await save.click()
   await expect(page.getByText(/^Saved\./)).toBeVisible()
-  await page.waitForTimeout(300)
-  await open(page, '#/settings/review', 'Schedule')
+  await expect.poll(() => persisted(page, (ws) => ws.reviewSettings.get().dailyNewCards)).toBe(15)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Schedule' })).toBeVisible()
   await expect(page.getByLabel('New cards per day')).toHaveValue('15')
 
   await open(page, '#/settings', 'Settings')

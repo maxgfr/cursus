@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { expect, type Page, type Route, test } from '@playwright/test'
 import { configureAi } from './support/ai'
 import { createCourse } from './support/page'
+import { expectSourcePersisted } from './support/persistence.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -456,7 +457,7 @@ test('a PDF kept as a mere file is read in the app in place: same source, notes 
   await page.keyboard.type('Pumps need ATP.')
   // The reader loads again on a fresh page (a failed module load is remembered by the page).
   await page.unroute('**/pdf.worker*')
-  await page.waitForTimeout(300)
+  await expectSourcePersisted(page, 'Pumps need ATP.')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toContainText('Pumps need ATP.')
 

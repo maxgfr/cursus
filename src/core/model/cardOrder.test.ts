@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
 import * as Y from 'yjs'
+import { propertyRuns } from '../../../tests/support/propertyRuns'
 import type { Id } from '../contracts/workspace'
 import { virtualClock } from '../ports/clock'
 import { seededRng } from '../ports/rng'
@@ -86,7 +87,7 @@ describe('arrangeCards', () => {
         }
         if (list.every((c) => !c.order)) expect(out).toEqual(list)
       }),
-      { numRuns: Number(process.env.FC_RUNS ?? 100) },
+      { numRuns: propertyRuns() },
     )
   })
 })

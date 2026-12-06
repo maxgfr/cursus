@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { expectCardDraftPersisted } from './support/persistence.ts'
 
 // The card editor edits a draft: nothing reaches the card until Save.
 test.use({ serviceWorkers: 'block' })
@@ -72,7 +73,7 @@ test('typing changes nothing until Save; Save survives a reload; a reload mid-dr
   await row.click()
   await typeInto(page, 'Front', ' Gills')
   await expect(page.getByRole('status').filter({ hasText: 'Unsaved changes' })).toBeVisible()
-  await page.waitForTimeout(400) // the draft is kept on the device a moment after typing
+  await expectCardDraftPersisted(page, 'Fish breathe with? Gills')
   await page.reload()
   await expect(page.getByText('Unsaved draft restored.')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Front' })).toContainText('Fish breathe with? Gills')

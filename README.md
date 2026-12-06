@@ -181,18 +181,22 @@ Every push to `main` runs the blocking gates (`check`, coverage, S3, Anki); only
 `BREAKING CHANGE:` → major), tag `vX.Y.Z`, publish a GitHub release with its notes, and deploy that
 version to GitHub Pages (`.github/workflows/release.yml`). Nothing is committed back: the build takes its
 version from the tag, and Settings › Diagnostics shows it with the commit, the build date and the sync data
-format, plus a check for updates. The Playwright suite runs alongside in `e2e.yml`, one job per device
+format, plus a check for updates. The Playwright suite runs alongside in `e2e.yml`, three parallel shards per device
 class: a red run is reported and fixed, but it does not hold back a release.
 
 ### Testing approach
 
 - `src/core/**` is plain TypeScript without React or the DOM and is tested with `bun test`, including
   property tests (fast-check) and multi-device sync simulations with injected clock, randomness and
-  faults.
+  faults. `FC_RUNS` must be a positive integer; deep simulations scale their time allowance with the requested
+  number of cases, without changing the regular CI timeouts.
 - Every storage provider passes the same contract (`tests/contract/remote.contract.ts`) against an
   in-memory fake of its API; S3 also runs it against an emulator.
 - The format is pinned by frozen fixtures in `tests/fixtures/v1`.
 - The interface is tested with Playwright, including accessibility, offline use, updates and translations.
+  Failed E2E tests retain a Playwright trace in the CI report, including the actions and page snapshots.
+  Persistence tests wait for the actual committed draft or replayed local log before reloading, rather than
+  assuming the browser writes within a fixed time.
 - What automation cannot cover is listed in [docs/manual-device-tests.md](docs/manual-device-tests.md).
 
 ### Live tests

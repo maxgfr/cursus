@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
+import { propertyRuns } from '../../../tests/support/propertyRuns'
 import type { Id } from '../contracts/workspace'
 import { type CardState, DAY_MS, newCardState } from './fsrs'
 import { EXAM_WINDOW_DAYS } from './planner'
@@ -8,7 +9,7 @@ import { FRAGILE_LAPSES, inTodayOrder, planToday, type TodayInput } from './toda
 
 const NOW = Date.UTC(2026, 9, 1, 12)
 const TZ = 0
-const RUNS = { numRuns: Number(process.env.FC_RUNS ?? 100) }
+const RUNS = { numRuns: propertyRuns() }
 const kinds = fc.constantFrom<QueueEntry['kind']>('learning', 'review', 'new')
 
 /** A card in review, due `dueIn` days from now (negative: overdue), seen `ago` days ago with this stability. */

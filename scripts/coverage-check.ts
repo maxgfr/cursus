@@ -43,11 +43,11 @@ export function checkCoverage(
   flush()
   const results: DirResult[] = dirs.map((dir) => {
     const t = totals.get(dir)
-    if (!t) return { dir, status: 'absent' }
-    const ratio = t.found === 0 ? 1 : t.hit / t.found
+    if (!t || t.found === 0) return { dir, status: 'absent' }
+    const ratio = t.hit / t.found
     return { dir, status: ratio >= threshold ? 'ok' : 'fail', hit: t.hit, found: t.found, ratio }
   })
-  return { ok: results.every((r) => r.status !== 'fail'), results }
+  return { ok: results.every((r) => r.status === 'ok'), results }
 }
 
 if (import.meta.main) {
@@ -69,14 +69,14 @@ if (import.meta.main) {
   if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1)
   const { ok, results } = checkCoverage(await Bun.file('coverage/lcov.info').text())
   for (const r of results) {
-    if (r.status === 'absent') console.log(`${r.dir}: not yet present`)
+    if (r.status === 'absent') console.log(`${r.dir}: FAIL (no lines in the coverage report)`)
     else
       console.log(
         `${r.dir}: ${(r.ratio * 100).toFixed(2)}% lines (${r.hit}/${r.found}) ${r.status === 'ok' ? 'OK' : `FAIL (< ${THRESHOLD * 100}%)`}`,
       )
   }
   if (!ok) {
-    console.error('Line coverage below 90% in src/core directories listed above.')
+    console.error('Missing line coverage or coverage below 90% in src/core directories listed above.')
     process.exit(1)
   }
 }

@@ -12,6 +12,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['html', { open: 'never' }], ['list']] : 'list',
   use: {
     baseURL: `http://localhost:${port}${base}`,
+    // Keep the actions, DOM snapshots and network timeline of a failure, even with no retries.
+    trace: 'retain-on-failure',
     // A returning device (see `returningDevice` in e2e/support/page.ts); the welcome's own test starts without it.
     storageState: {
       cookies: [],

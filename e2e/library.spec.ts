@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, test } from '@playwright/test'
 import { showMarkdown } from './support/editor.ts'
+import { expectSourcePersisted } from './support/persistence.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -184,7 +185,7 @@ test('Sources: a note, a PDF opened natively, a photo and a pasted text', async 
   await page.getByRole('button', { name: 'Write a note' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Untitled note' })).toBeVisible()
   await typeInto(page, 'Source', 'Mitochondria make ATP.')
-  await page.waitForTimeout(300)
+  await expectSourcePersisted(page, 'Mitochondria make ATP.')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Source' })).toContainText('Mitochondria make ATP.')
   await page.getByRole('link', { name: 'Back' }).click()

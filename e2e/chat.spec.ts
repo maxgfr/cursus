@@ -926,6 +926,7 @@ test('a chat action runs once: the model removed, then set up again, sends nothi
   // Opened by hand, nothing is sent on its own.
   await page.getByRole('main').getByRole('button', { name: 'Ask about this' }).first().click()
   await expect(panel).toBeVisible()
+  await expect(panel.getByRole('textbox', { name: 'Your question' })).toBeFocused()
   await page.waitForTimeout(300)
   expect(generated()).toBe(asked)
   expect(errors).toEqual([])

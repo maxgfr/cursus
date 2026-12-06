@@ -47,10 +47,15 @@ test('dragging the chat’s edge widens it and narrows the page; kept after a re
   await harness.seed(page, { courses: [{ title: 'Biology', notes: [{ title: 'Cells', body: 'A cell.' }] }] })
   await configureAi(page, 'https://llm.mock.test/v1')
   const panel = await openChatOnCourse(page, info.project.name)
+  // The toolbar appears before the model is ready; wait for the composer's autofocus before resizing.
+  await expect(panel.getByRole('textbox', { name: 'Your question' })).toBeFocused()
   await restoreChat(page, info.project.name)
   const edge = page.getByRole('separator', { name: 'Chat width' })
   await expect(edge).toBeVisible()
-  const before = Number(await edge.getAttribute('aria-valuenow'))
+  // A fresh device at this viewport starts at 24rem, never at a width left by another test.
+  const before = await page.evaluate(() => 24 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+  await expect(edge).toHaveAttribute('aria-valuenow', String(before))
+  await expect.poll(async () => Math.round((await panel.boundingBox())?.width ?? 0)).toBe(before)
   const panelBefore = Math.round((await panel.boundingBox())?.width ?? 0)
   const mainBefore = await width(page, 'main')
 
@@ -82,8 +87,11 @@ test('dragging the chat’s edge widens it and narrows the page; kept after a re
     .toBeGreaterThanOrEqual(panelBefore + gained - 2)
 
   // The keyboard: → narrows by a step, Home and End go to its narrowest and widest, a double click resets it.
+  // After reload, the late autofocus can otherwise take focus back between keyboard actions.
+  await expect(again.getByRole('textbox', { name: 'Your question' })).toBeFocused()
   const handle = page.getByRole('separator', { name: 'Chat width' })
   await handle.focus()
+  await expect(handle).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(handle).toHaveAttribute('aria-valuenow', String(wider - 16))
   await page.keyboard.press('Home')
