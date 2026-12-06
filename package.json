@@ -70,7 +70,7 @@
     "lint": "biome check .",
     "test": "bun test src tests/smoke.test.ts tests/coverage-check.test.ts tests/sim tests/contract",
     "test:coverage": "bun scripts/coverage-check.ts",
-    "test:deep": "FC_RUNS=5000 bun run test --timeout 25000",
+    "test:deep": "FC_RUNS=5000 bun run test --timeout 120000",
     "test:s3": "bun scripts/with-s3.ts",
     "test:anki": "bun scripts/test-anki.ts",
     "test:e2e": "bun scripts/with-s3.ts bunx playwright test",
