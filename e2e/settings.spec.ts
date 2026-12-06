@@ -637,8 +637,9 @@ test('the app password encrypts a backup; changing it adds a key for the new one
   await guard.getByLabel('New password').fill('battery staple')
   await guard.getByLabel('Confirm the password').fill('battery staple')
   await guard.getByRole('button', { name: 'Save password' }).click()
-  await expect(guard.getByText('Password saved.')).toBeVisible()
+  // Rewrapping the backup key and writing it to S3 may take longer than the UI assertion's timeout.
   await expect.poll(() => keyFilesIn(bucket), { timeout: 30_000 }).toBe(2)
+  await expect(guard.getByText('Password saved.')).toBeVisible()
 
   // Removing it says the backup stays encrypted with it, and does so.
   await guard.getByRole('button', { name: 'Remove password' }).click()

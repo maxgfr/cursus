@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, type Route, test } from '@playwright/test'
-import { configureAi, restoreChat } from './support/ai'
+import { configureAi, restoreChat, submitCardGeneration } from './support/ai'
 import { createHarness } from './support/harness.ts'
 import { isPhone, putKv, seriousViolations } from './support/page.ts'
 
@@ -484,7 +484,7 @@ test('« Generate cards » on a course: chosen in « Create cards », they wait 
   await page.getByRole('main').getByRole('button', { name: 'Generate cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
   await expect(sheet.getByLabel('Course or section')).toHaveValue(/./)
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
   const main = page.getByRole('main')
   await expect(main.getByText('Which organelle makes ATP?')).toBeVisible()

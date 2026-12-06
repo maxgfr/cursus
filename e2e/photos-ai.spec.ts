@@ -1,6 +1,15 @@
 import { join } from 'node:path'
 import { expect, type Page, type Route, test } from '@playwright/test'
-import { aiSearch, chatPanel, configureAi, openModels, providerGroup, providerPicker, restoreChat } from './support/ai'
+import {
+  aiSearch,
+  chatPanel,
+  configureAi,
+  openModels,
+  providerGroup,
+  providerPicker,
+  restoreChat,
+  submitCardGeneration,
+} from './support/ai'
 import { createCourse, isPhone } from './support/page'
 
 test.use({ serviceWorkers: 'block' })
@@ -277,7 +286,7 @@ test('« Create cards » from a photo read: chosen in the sheet, they wait in Su
   await expect(reading.getByText('Krebs cycle steps')).toBeVisible()
   await reading.getByRole('button', { name: 'Create cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
   await expect(page.getByText('What starts the Krebs cycle?')).toBeVisible()
   // One request for that photo, the photo sent with it; nothing is a card until added.

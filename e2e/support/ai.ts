@@ -17,6 +17,12 @@ export async function restoreChat(page: Page, project: string): Promise<void> {
   await expect(panel.getByRole('button', { name: 'Expand chat' })).toBeVisible()
 }
 
+/** The asynchronous cost estimate appears above the submit button, moving its hit target on WebKit. */
+export async function submitCardGeneration(sheet: Locator): Promise<void> {
+  await expect(sheet.getByTestId('deck-estimate')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Create cards' }).click()
+}
+
 /** The AI settings' provider picker, its per-provider result lists and its one search field. */
 export const providerPicker = (page: Page) => page.getByLabel('Provider', { exact: true })
 export const providerGroup = (page: Page, provider: string) => page.getByRole('list', { name: provider, exact: true })

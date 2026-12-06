@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, type Page, type Route, test } from '@playwright/test'
-import { completionReply, configureAi } from './support/ai'
+import { completionReply, configureAi, submitCardGeneration } from './support/ai'
 import { createHarness } from './support/harness.ts'
 import { createCourse, seriousViolations, watchErrors } from './support/page.ts'
 
@@ -105,7 +105,7 @@ async function suggest(page: Page) {
   await page.getByRole('main').getByRole('button', { name: 'Suggest cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Create cards' })
   await expect(sheet.getByLabel('Course or section')).toHaveValue(/./)
-  await sheet.getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(sheet)
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
   await expect(page.getByText('What is Membranes?')).toBeVisible()
   await expect(page.getByText('Why does Transport matter?')).toBeVisible()
@@ -136,7 +136,7 @@ test('a connection cut while cards are suggested is tried again on its own, with
   await page.getByRole('radio', { name: 'Sources' }).check({ force: true })
   await page.getByRole('main').getByRole('link', { name: /Cells/ }).click()
   await page.getByRole('main').getByRole('button', { name: 'Suggest cards' }).click()
-  await page.getByRole('dialog', { name: 'Create cards' }).getByRole('button', { name: 'Create cards' }).click()
+  await submitCardGeneration(page.getByRole('dialog', { name: 'Create cards' }))
   await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
   await expect(page.getByText(/connection to the AI model was cut/)).toBeVisible()
   await expect(page.getByText('What is Membranes?')).toBeVisible({ timeout: 15_000 })
