@@ -82,14 +82,23 @@ export default function DataSettings() {
       }
     })
 
+  /** What an import did: done only when everything the file or folder holds is here now. */
+  const imported = (r: { added: number; left: number; error?: string }) => {
+    if (r.error) throw new Error(r.error === 'workspace' ? t('settings.importDeclined') : r.error)
+    if (r.left === 0) done(t('settings.importDone', { count: r.added }))
+    else {
+      setMessage(null)
+      setPartial(t('settings.importPartial', { count: r.left }))
+    }
+  }
+
   const restoreFile = (e: ChangeEvent<HTMLInputElement>) =>
     run('restore', async () => {
       const file = await bytesOf(e)
       if (!file || !engine) return
       const { zipStore } = await import('../../../core/sync/providers/zip')
       const r = await absorb(rt, engine, zipStore({ bytes: file.bytes, label: `import-${rt.rng.id()}` }))
-      if (r.error) throw new Error(r.error === 'workspace' ? t('settings.importDeclined') : r.error)
-      done(t('settings.importDone', { count: r.added }))
+      imported(r)
     })
 
   const restoreFolder = (e: ChangeEvent<HTMLInputElement>) =>
@@ -99,8 +108,7 @@ export default function DataSettings() {
       if (files.length === 0 || !engine) return
       const { DirImportStore } = await import('../../../core/sync/providers/dirImport')
       const r = await absorb(rt, engine, new DirImportStore(files))
-      if (r.error) throw new Error(r.error === 'workspace' ? t('settings.importDeclined') : r.error)
-      done(t('settings.importDone', { count: r.added }))
+      imported(r)
     })
 
   const markdown = () =>

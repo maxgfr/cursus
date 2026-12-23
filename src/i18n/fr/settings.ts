@@ -117,6 +117,11 @@ export const settings = {
     one: '{count} nouvel élément fusionné dans cette bibliothèque.',
     other: '{count} nouveaux éléments fusionnés dans cette bibliothèque.',
   },
+  importPartial: {
+    one: 'Import incomplet : {count} élément de cette sauvegarde n’a pas pu être lu (abîmé ou chiffré). Le reste a été fusionné. Gardez le fichier et essayez une autre copie.',
+    other:
+      'Import incomplet : {count} éléments de cette sauvegarde n’ont pas pu être lus (abîmés ou chiffrés). Le reste a été fusionné. Gardez le fichier et essayez une autre copie.',
+  },
   importDeclined: 'Import annulé : la sauvegarde appartient à une autre bibliothèque.',
   perCourse: 'Exporter un cours',
   perCourseFooter: 'Anki produit un paquet .apkg. Un paquet de cours (.cursus-course) se partage et s’importe ici.',

@@ -111,6 +111,11 @@ export const settings = {
     one: '{count} new item merged into this library.',
     other: '{count} new items merged into this library.',
   },
+  importPartial: {
+    one: 'Import incomplete: {count} item of this backup couldn’t be read (damaged, or encrypted). The rest was merged. Keep the file, and try another copy of it.',
+    other:
+      'Import incomplete: {count} items of this backup couldn’t be read (damaged, or encrypted). The rest was merged. Keep the file, and try another copy of it.',
+  },
   importDeclined: 'Import cancelled: the backup belongs to another library.',
   perCourse: 'Export a course',
   perCourseFooter: 'Anki gives an .apkg deck. A course package (.cursus-course) can be shared and imported here.',

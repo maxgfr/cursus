@@ -46,14 +46,18 @@ export default function Notices() {
         void (async () => {
           const { zipStore } = await import('../core/sync/providers/zip')
           let added = 0
+          let left = 0
           for (const file of files) {
             const bytes = new Uint8Array(await file.arrayBuffer())
             const r = await absorb(rt, engine, zipStore({ bytes, label: `import-${rt.rng.id()}` }))
             if (r.error === 'workspace') return setMessage(t('sync.launchDeclined'))
             if (r.error) return setMessage(t('sync.launchFailed', { error: r.error }))
             added += r.added
+            left += r.left
           }
-          setMessage(t('sync.launchImported', { count: added }))
+          setMessage(
+            left === 0 ? t('sync.launchImported', { count: added }) : t('settings.importPartial', { count: left }),
+          )
         })().catch((e: unknown) => setMessage(t('sync.launchFailed', { error: errorOf(e) })))
       },
       (e) => setMessage(t('sync.launchFailed', { error: errorOf(e) })),

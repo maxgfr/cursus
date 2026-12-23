@@ -461,15 +461,32 @@ async function takeFiles(h: Host, remote: RemoteStore): Promise<void> {
   }
 }
 
+/** The objects of a one-off store this device does not hold after importing it: damaged, or sealed with a key it lacks. */
+async function countLeft(h: Host, remote: RemoteStore): Promise<number> {
+  const { parseKey } = await import('../core/log/codec')
+  const files = await h.store.read(['chunks', 'bmans'], (tx) =>
+    Promise.all([tx.getAllKeys('chunks'), tx.getAllKeys('bmans')]),
+  )
+  const here = new Set<unknown>([...(await h.log.keys()), ...files.flat()])
+  let left = 0
+  for await (const e of remote.list('')) {
+    const kind = parseKey(e.key)?.kind
+    const data = kind === 'seg' || kind === 'ckpt' || kind === 'blob' || kind === 'bman'
+    if (data && !here.has(e.key)) left++
+  }
+  return left
+}
+
 /**
  * Pulls everything from a one-off store (a backup file, a picked folder) into this library, then forgets
- * it. Counts what this device did not have before; a read-only store refusing our uploads is expected.
+ * it. Counts what this device did not have before, and what could not be read (`left`: the import is then not
+ * complete, and the store is still needed); a read-only store refusing our uploads is expected.
  */
 export async function absorb(
   h: Host,
   engine: SyncEngineImpl,
   remote: RemoteStore,
-): Promise<{ added: number; error?: string }> {
+): Promise<{ added: number; left: number; error?: string }> {
   const before = (await h.log.keys()).size
   const id = engine.addDest({ remote, label: remote.id, paused: false })
   let error: string | undefined
@@ -487,7 +504,8 @@ export async function absorb(
   }
   if (error === undefined) await takeFiles(h, remote)
   const added = (await h.log.keys()).size - before
-  return error === undefined ? { added } : { added, error }
+  const left = await countLeft(h, remote)
+  return error === undefined ? { added, left } : { added, left, error }
 }
 
 /** A `.cursus` archive, and the files its notes refer to whose bytes it lacks (this device does not hold them). */

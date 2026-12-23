@@ -270,6 +270,58 @@ describe('backup import', () => {
     expect(b.ws.sources.list().map((s) => s.title)).toEqual(['Board'])
     expect(await (await b.blobs.get(photo))?.arrayBuffer()).toEqual(new Uint8Array(300).fill(5).buffer)
   })
+
+  /** A backup of two edits, and its objects by key. */
+  async function twoEdits(seed: number) {
+    const { w, d, host, engine } = await setup(seed)
+    d.ws.courses.create({ title: 'Bio' })
+    await d.commit()
+    d.ws.courses.create({ title: 'Law' })
+    await d.commit()
+    const zip = zipStore({ bytes: (await exportBackup(host, engine)).bytes })
+    const objects = new Map<string, Uint8Array>()
+    for await (const e of zip.list('')) objects.set(e.key, (await zip.get(e)) as Uint8Array)
+    return { w, objects }
+  }
+
+  test('says how much of a damaged backup could not be read, instead of done', async () => {
+    const { w, objects } = await twoEdits(11)
+    const segs = [...objects.keys()].filter((k) => parseKey(k)?.kind === 'seg').sort()
+    expect(segs).toHaveLength(2)
+    const damaged = zipStore({ label: 'damaged' })
+    for (const [key, body] of objects) {
+      const bytes = body.slice()
+      if (key === segs[1]) bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ 1
+      await damaged.put(key, bytes)
+    }
+    const b = await device(111, w.clock)
+    expect(await absorb(hostOf(w, b, 112), b.engine, damaged)).toEqual({ added: 1, left: 1 })
+    expect(b.ws.courses.list().map((c) => c.title)).toEqual(['Bio'])
+    // The intact file, imported next, brings the rest; imported twice, it changes nothing more.
+    for (const [label, added] of [
+      ['first', 1],
+      ['again', 0],
+    ] as const) {
+      const intact = zipStore({ label })
+      for (const [key, body] of objects) await intact.put(key, body)
+      expect(await absorb(hostOf(w, b, 113), b.engine, intact)).toEqual({ added, left: 0 })
+    }
+    expect(b.ws.courses.list().map((c) => c.title)).toEqual(['Bio', 'Law'])
+  })
+
+  test('says so when the picked folder is an encrypted backup this device cannot open', async () => {
+    const { w, d, host, engine } = await setup(12)
+    const ring = keyringFor(host, 'sealed-12')
+    await ring.create('correct horse battery')
+    const id = engine.addDest({ remote: w.remote('sealed'), id: 'sealed-12', sealed: true, keyring: ring })
+    d.ws.courses.create({ title: 'Toxicology' })
+    await d.commit()
+    await engine.round(id)
+    const b = await device(121, w.clock)
+    const r = await absorb(hostOf(w, b, 122), b.engine, w.remote('sealed'))
+    expect(r.added).toBe(0)
+    expect(r.left).toBeGreaterThan(0)
+  })
 })
 
 describe('registry errors', () => {

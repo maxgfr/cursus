@@ -117,6 +117,11 @@ export const settings = {
     one: '{count} neues Element in diese Bibliothek übernommen.',
     other: '{count} neue Elemente in diese Bibliothek übernommen.',
   },
+  importPartial: {
+    one: 'Import unvollständig: {count} Element dieses Backups ließ sich nicht lesen (beschädigt oder verschlüsselt). Der Rest wurde übernommen. Behalte die Datei und versuche es mit einer anderen Kopie.',
+    other:
+      'Import unvollständig: {count} Elemente dieses Backups ließen sich nicht lesen (beschädigt oder verschlüsselt). Der Rest wurde übernommen. Behalte die Datei und versuche es mit einer anderen Kopie.',
+  },
   importDeclined: 'Import abgebrochen: Das Backup gehört zu einer anderen Bibliothek.',
   perCourse: 'Einen Kurs exportieren',
   perCourseFooter:
