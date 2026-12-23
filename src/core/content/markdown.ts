@@ -85,6 +85,8 @@ function sanitize(html: string, options: RenderOptions): string {
   purify.addHook('afterSanitizeAttributes', (node) => {
     // A code block scrolls sideways when its lines are long: it takes the focus, so a keyboard can scroll it too.
     if (node.nodeName === 'PRE') node.setAttribute('tabindex', '0')
+    // Content stays in its place: positioned, it could cover the app. KaTeX positions through its classes only.
+    if (node instanceof HTMLElement || node instanceof SVGElement) node.style.removeProperty('position')
     for (const attr of URI_ATTRS) {
       const value = node.getAttribute(attr)
       if (value === null || !value.trim().toLowerCase().startsWith(BLOB_SCHEME)) continue
@@ -97,6 +99,8 @@ function sanitize(html: string, options: RenderOptions): string {
   const clean = purify.sanitize(html, {
     ADD_TAGS: ['audio', 'source'],
     ADD_ATTR: ['controls', 'preload'],
+    // A style sheet inside a note or a card would restyle the whole app.
+    FORBID_TAGS: ['style'],
     ALLOWED_URI_REGEXP: ALLOWED_URI,
   })
   // A table wider than the column scrolls sideways in a box of its own (focusable, like a code block), so its

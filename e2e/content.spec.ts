@@ -126,6 +126,29 @@ test('markdown strips XSS payloads', async ({ page }) => {
   expect(await page.evaluate(() => (window as Window & { pwned?: number }).pwned)).toBe(0)
 })
 
+test('markdown cannot restyle or cover the app', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const md = [
+      'text',
+      '<style>body { visibility: hidden }</style>',
+      '<div id="cover" style="position: fixed; inset: 0; color: red">cover</div>',
+      '$\\sqrt{x}$',
+    ].join('\n\n')
+    const host = document.createElement('div')
+    host.innerHTML = window.harness.renderMarkdown(md)
+    document.body.append(host)
+    const cover = host.querySelector('#cover') as HTMLElement
+    return {
+      body: getComputedStyle(document.body).visibility,
+      position: getComputedStyle(cover).position,
+      color: cover.style.color,
+      mathStyles: host.querySelectorAll('.katex [style]').length,
+    }
+  })
+  expect(result).toMatchObject({ body: 'visible', position: 'static', color: 'red' })
+  expect(result.mathStyles).toBeGreaterThan(0)
+})
+
 test('markdown renders inline and block maths with KaTeX', async ({ page }) => {
   const html = await page.evaluate(() =>
     window.harness.renderMarkdown('Energy $E = mc^2$ costs \\$5.\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n**bold**'),
