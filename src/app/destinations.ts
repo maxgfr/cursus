@@ -442,6 +442,26 @@ export async function syncNow(h: Host, engine: SyncEngineImpl, scheduler: SyncSc
 }
 
 /**
+ * Takes the file contents a round left in a one-off store: a device that keeps photos on demand leaves them on its
+ * destinations, but this store is forgotten next, and may be the only place that holds them.
+ */
+async function takeFiles(h: Host, remote: RemoteStore): Promise<void> {
+  const [{ blobStore }, { parseKey }] = await Promise.all([import('../core/log/blobs'), import('../core/log/codec')])
+  const blobs = blobStore(h.store)
+  const here = new Set(await h.store.read(['chunks'], (tx) => tx.getAllKeys('chunks')))
+  for await (const e of remote.list('blob/')) {
+    if (here.has(e.key) || parseKey(e.key)?.kind !== 'blob') continue
+    const body = await remote.get(e)
+    if (body === null) continue
+    try {
+      await blobs.ingest(e.key, body)
+    } catch (err) {
+      if (!(err instanceof EnvelopeError)) throw err // damaged or sealed: not this file's bytes, never stored
+    }
+  }
+}
+
+/**
  * Pulls everything from a one-off store (a backup file, a picked folder) into this library, then forgets
  * it. Counts what this device did not have before; a read-only store refusing our uploads is expected.
  */
@@ -465,6 +485,7 @@ export async function absorb(
     engine.removeDest(id)
     await engine.refresh()
   }
+  if (error === undefined) await takeFiles(h, remote)
   const added = (await h.log.keys()).size - before
   return error === undefined ? { added } : { added, error }
 }

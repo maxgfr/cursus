@@ -245,6 +245,33 @@ describe('backup export', () => {
   })
 })
 
+describe('backup import', () => {
+  /** The app's view of a test device. */
+  const hostOf = (w: ReturnType<typeof world>, d: Awaited<ReturnType<typeof device>>, seed: number): Host => ({
+    store: d.store,
+    log: d.log,
+    clock: w.clock,
+    rng: seededRng(seed, w.clock),
+    seal: () => d.commit(),
+  })
+
+  test('a device that keeps photos on demand takes those of a backup: nothing else may hold them', async () => {
+    const { w, d, host, engine } = await setup(10)
+    const photo = await d.blobs.put(new Uint8Array(300).fill(5), 'image/jpeg')
+    const course = d.ws.courses.create({ title: 'Bio' })
+    addPhoto(d.ws, { courseId: course, title: 'Board', blobId: photo })
+    await d.commit()
+    const backup = await exportBackup(host, engine)
+    expect(backup.missingFiles).toBe(0)
+
+    const b = await device(101, w.clock, { onDemand: (mime) => mime.startsWith('image/') })
+    const r = await absorb(hostOf(w, b, 102), b.engine, zipStore({ bytes: backup.bytes }))
+    expect(r.error).toBeUndefined()
+    expect(b.ws.sources.list().map((s) => s.title)).toEqual(['Board'])
+    expect(await (await b.blobs.get(photo))?.arrayBuffer()).toEqual(new Uint8Array(300).fill(5).buffer)
+  })
+})
+
 describe('registry errors', () => {
   test('are typed, and every code reads in the sync namespace', async () => {
     const { host, engine } = await setup(8)
