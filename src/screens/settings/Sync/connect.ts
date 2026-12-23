@@ -32,7 +32,7 @@ export async function beginOAuth(rt: Runtime, r: OAuthDraft): Promise<string> {
       rng: rt.rng,
       secrets: vault(rt),
       secretName: r.secretName,
-      seal: () => rt.seal(),
+      seal: () => rt.saveAll(),
     })
   } else if (r.kind === 'onedrive') {
     const { beginOneDrive } = await import('../../../core/sync/providers/onedriveAuth')
@@ -41,7 +41,7 @@ export async function beginOAuth(rt: Runtime, r: OAuthDraft): Promise<string> {
       redirectUri: redirectUri(),
       secrets: vault(rt),
       name: r.secretName,
-      seal: () => rt.seal(),
+      seal: () => rt.saveAll(),
     })
   } else {
     const { beginDropbox } = await import('../../../core/sync/providers/dropboxAuth')
@@ -50,7 +50,7 @@ export async function beginOAuth(rt: Runtime, r: OAuthDraft): Promise<string> {
       redirectUri: redirectUri(),
       secrets: vault(rt),
       name: r.secretName,
-      seal: () => rt.seal(),
+      seal: () => rt.saveAll(),
     })
   }
   const state = new URL(url).searchParams.get('state')

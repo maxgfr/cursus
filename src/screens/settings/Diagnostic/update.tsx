@@ -111,7 +111,7 @@ export function useAppUpdate() {
     setLocal({ kind: 'applying' })
     try {
       await flushPending()
-      await rt.seal()
+      await rt.saveAll()
       location.reload()
     } catch (e) {
       noteError('pwa.reload', e)

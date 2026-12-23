@@ -23,6 +23,14 @@ export class CaptureStoppedError extends Error {
   }
 }
 
+/** Some edits are in this page's memory only: the log could not store them (a full disk). A reload loses them. */
+export class UnsavedEditsError extends Error {
+  constructor(readonly unsaved: number) {
+    super(`${unsaved} edit(s) not saved on this device`)
+    this.name = 'UnsavedEditsError'
+  }
+}
+
 export interface CaptureOptions {
   /** Every failed append (e.g. LocalQuotaError), with the update that is kept in memory and retried. */
   onError?: (e: unknown, update: Uint8Array) => void
@@ -49,6 +57,21 @@ export interface Capture {
   retry(): Promise<void>
   /** Resolves once nothing is being appended: the queue is empty, or blocked on a failure. */
   settled(): Promise<void>
+}
+
+/**
+ * Seals, and rejects with `UnsavedEditsError` when an edit is still only in memory after one more try. `seal` alone
+ * resolves then (it seals what the log holds): use this before anything that relies on every edit being on disk.
+ */
+export async function saveAll(
+  capture: Pick<Capture, 'blocked' | 'retry' | 'unsaved'>,
+  seal: () => Promise<unknown>,
+): Promise<void> {
+  await seal()
+  if (!capture.blocked()) return
+  await capture.retry()
+  if (capture.blocked()) throw new UnsavedEditsError(capture.unsaved())
+  await seal()
 }
 
 export const RETRY_MAX_MS = 60_000

@@ -56,6 +56,37 @@ test('a new card exists only once saved; « New card » after saving keeps going
   await expect(cardRows(page)).toHaveText([/Xylem carries\?/, /Phloem carries\?/])
 })
 
+test('on a full disk, a card just saved is not lost by a reload: its draft stays', async ({ page }) => {
+  // The device refuses the edit log (`pending`) while full, as a browser out of quota does.
+  await page.addInitScript(() => {
+    const add = IDBObjectStore.prototype.add
+    IDBObjectStore.prototype.add = function (value: unknown, key?: IDBValidKey) {
+      if (this.name === 'pending' && 'diskFull' in window) throw new DOMException('disk full', 'QuotaExceededError')
+      return add.call(this, value, key)
+    }
+  })
+  // Leaving with unsaved edits asks first, except where the browser does not (iPhone): accepted here.
+  page.on('dialog', (d) => void d.accept())
+  await createCourse(page, 'Botany')
+  await page.getByRole('radio', { name: 'Cards' }).check()
+  await page.getByRole('button', { name: 'New card' }).click()
+  await typeInto(page, 'Front', 'Xylem carries?')
+  await expectCardDraftPersisted(page, 'Xylem carries?')
+  await page.evaluate(() => {
+    Object.assign(window, { diskFull: true })
+  })
+  await save(page).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Botany' })).toBeVisible()
+  await expect(page.getByText('Not saved on this device').first()).toBeVisible()
+
+  // The page goes away (closed by the system, or reloaded): the card was never written, its draft was.
+  await page.reload()
+  await page.getByRole('radio', { name: 'Cards' }).check()
+  await page.getByRole('main').getByRole('button', { name: 'New card' }).first().click()
+  await expect(page.getByText('Unsaved draft restored.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Front' })).toContainText('Xylem carries?')
+})
+
 test('typing changes nothing until Save; Save survives a reload; a reload mid-draft restores it', async ({ page }) => {
   await createCourse(page, 'Zoology')
   await page.getByRole('radio', { name: 'Cards' }).check()

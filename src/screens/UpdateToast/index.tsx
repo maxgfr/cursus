@@ -19,7 +19,7 @@ export default function UpdateToast() {
 
   useEffect(() => {
     // A failed start only loses the update prompt: recorded for the diagnostic report, retried once.
-    void startResiliently(() => startPwa({ seal: () => rt.seal(), report: noteError }), noteError)
+    void startResiliently(() => startPwa({ seal: () => rt.saveAll(), report: noteError }), noteError)
     requestPersistence().catch((e: unknown) => noteError('storage.persist', e))
   }, [rt])
 

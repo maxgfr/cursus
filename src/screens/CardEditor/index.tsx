@@ -39,6 +39,7 @@ import {
   newCardSection,
   readDraft,
   sameFields,
+  saveThenDropDraft,
 } from './draft.ts'
 import { saveExisting } from './merge.ts'
 
@@ -350,11 +351,18 @@ function Editor({ id, next, onNext }: { id: string; next: Next | null; onNext: (
       }
       // Saved means on disk before leaving, not at the next idle seal. A new card's place offers the next one; the
       // next card itself starts once its draft is gone, so it starts empty.
-      void Promise.all([rt.seal(), dropDraft(rt.store, id)])
-        .catch((e: unknown) => noteError('card.save', e))
-        .finally(() => {
+      const from = newCourse !== null ? { ...EMPTY, kind: current.kind } : base
+      saveThenDropDraft(rt, id, current, from, (e) => noteError('card.draft', e))
+        .then(
+          () => true,
+          (e: unknown) => {
+            noteError('card.save', e)
+            return false
+          },
+        )
+        .then((onDisk) => {
           if (newCourse === null) leave({ cardSaved: true })
-          else if (andNext) onNext(current.kind)
+          else if (andNext && onDisk) onNext(current.kind)
           else leave({ cardSaved: true, cardAdded: true })
         })
     },

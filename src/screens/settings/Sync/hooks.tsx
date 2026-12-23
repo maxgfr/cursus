@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSync } from '../../../app/syncContext.tsx'
 import { useRuntime } from '../../../app/workspaceContext.tsx'
+import { UnsavedEditsError } from '../../../core/log/origins'
 import type { Translate } from '../../../i18n/index.ts'
 import { useT } from '../../../i18n/react.tsx'
 import { Button } from '../../../ui/components/Button.tsx'
@@ -79,6 +80,7 @@ export function useWorkspaceConfirm() {
 /** What a failure says to the user: registry errors are translated; others get a plain line, their detail goes to Diagnostics. */
 export function errorText(t: Translate, e: unknown): string {
   if (e instanceof DestinationError) return t(`sync.${e.code}`)
+  if (e instanceof UnsavedEditsError) return t('common.saveBlockedBody')
   noteError('sync', e)
   return t('sync.errGeneric')
 }

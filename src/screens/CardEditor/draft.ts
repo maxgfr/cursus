@@ -1,3 +1,4 @@
+import type { Runtime } from '../../app/workspaceContext.tsx'
 import type { IdbStore } from '../../core/storage/idbStore.ts'
 
 /** The fields a card draft edits before Save. */
@@ -63,3 +64,33 @@ export async function keepDraft(store: IdbStore, id: string, draft: CardFields, 
 
 export const dropDraft = (store: IdbStore, id: string): Promise<void> =>
   store.commit([{ delete: 'kv', key: draftKey(id) }])
+
+/**
+ * Saves a card's edits to disk, then drops its draft. While the disk refuses the edits (it is full), the draft is the
+ * only copy a reload would leave: it stays, this rejects, and it goes once the edits are saved after all (unless
+ * another card was started in its place meanwhile).
+ */
+export async function saveThenDropDraft(
+  rt: Pick<Runtime, 'saveAll' | 'subscribeSave' | 'store'> & { capture: Pick<Runtime['capture'], 'unsaved'> },
+  id: string,
+  saved: CardFields,
+  base: CardFields,
+  onError: (e: unknown) => void,
+): Promise<void> {
+  try {
+    await rt.saveAll()
+  } finally {
+    if (rt.capture.unsaved() === 0) await dropDraft(rt.store, id)
+    else {
+      // The last keystrokes may not be in it yet.
+      await keepDraft(rt.store, id, saved, base).catch(onError)
+      const off = rt.subscribeSave(() => {
+        if (rt.capture.unsaved() > 0) return
+        off()
+        readDraft(rt.store, id)
+          .then((d) => (d !== null && sameFields(d.fields, saved) ? dropDraft(rt.store, id) : undefined))
+          .catch(onError)
+      })
+    }
+  }
+}

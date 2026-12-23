@@ -14,6 +14,7 @@ export async function saveBackupFile(
   share: boolean,
 ): Promise<{ missingFiles: number } | null> {
   const { CURSUS_EXT, CURSUS_MIME } = await import('../../../core/sync/providers/zip')
+  await rt.saveAll()
   const { bytes, missingFiles } = await exportBackup(rt, engine)
   const name = `cursus-${fileStamp(rt.clock.now())}${CURSUS_EXT}`
   if (share) {

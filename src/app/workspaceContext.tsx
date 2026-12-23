@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import type { Clock, Locks, Rng } from '../core/contracts/ports'
 import type { Scope } from '../core/contracts/workspace'
 import { createLocalLog, type LocalLogImpl } from '../core/log/localLog'
-import { type Capture, captureUpdates, REPLAY } from '../core/log/origins'
+import { type Capture, captureUpdates, REPLAY, saveAll } from '../core/log/origins'
 import { createWorkspace, type ModelWorkspace } from '../core/model/workspace'
 import { systemClock } from '../core/ports/clock'
 import { defaultLocks } from '../core/ports/locks'
@@ -39,6 +39,11 @@ export interface Runtime {
   readonly capture: Capture
   /** Seals pending edits into a segment now. */
   seal(): Promise<void>
+  /**
+   * Seals, and rejects when some edit is still only in memory (a full disk). Awaited before what would lose it: a
+   * reload, leaving for a provider's page, dropping a draft, a backup said to be complete.
+   */
+  saveAll(): Promise<void>
   /** Save state changes (unsaved count, blocked append, IndexedDB version change). */
   subscribeSave(fn: () => void): () => void
   readonly versionChanged: () => boolean
@@ -151,6 +156,7 @@ async function openRuntime(): Promise<Runtime> {
     rng,
     capture,
     seal,
+    saveAll: () => (down ? Promise.resolve() : saveAll(capture, seal)),
     subscribeSave: (fn) => {
       listeners.add(fn)
       return () => listeners.delete(fn)
