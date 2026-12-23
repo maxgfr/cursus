@@ -32,7 +32,10 @@ export function toStoreError(e: unknown): unknown {
   return e
 }
 
-/** The store was disposed (« Erase everything »): nothing is read or written any more, nothing reopens it. */
+/**
+ * The store was disposed (« Erase everything », in this tab or another): nothing is read or written any more, nothing
+ * reopens it.
+ */
 export class StoreDisposedError extends Error {
   constructor() {
     super('The local library was closed for good')
@@ -55,7 +58,7 @@ function keyRange(range?: { lower?: IdbKey; upper?: IdbKey }): IDBKeyRange | und
 
 export interface IdbStoreOptions {
   name?: string
-  /** Another tab wants a newer schema: this connection is closed; show a banner. */
+  /** Another tab wants a newer schema, or deletes the database: this connection is closed; show a banner. */
   onVersionChange?: () => void
   /** Our upgrade is blocked by an older tab. */
   onBlocked?: () => void
@@ -84,7 +87,10 @@ export function idbStore(o: IdbStoreOptions = {}): IdbStore {
           if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { autoIncrement: true })
       },
       blocked: () => o.onBlocked?.(),
-      blocking: () => {
+      blocking: (_current, wanted) => {
+        // No next version: the database is being deleted (« Erase everything » in another tab). Opening it again
+        // here would create it anew, and this tab would fill it from what it still holds in memory.
+        if (wanted === null) disposed = true
         void p.then((db) => db.close())
         if (conn === p) conn = null
         o.onVersionChange?.()

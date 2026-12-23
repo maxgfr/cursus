@@ -70,6 +70,22 @@ test('a newer schema elsewhere closes us and reports versionchange; open is retr
   expect(changed).toBe(1)
 })
 
+test('a database deleted from another tab is never opened again here, so it stays deleted', async () => {
+  const name = `cursus-test-erased-${n++}`
+  let changed = 0
+  const s = idbStore({ name, onVersionChange: () => changed++ })
+  await s.commit([{ put: 'secrets', key: 'a', value: 1 }])
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name)
+    req.onsuccess = () => resolve()
+    req.onerror = () => reject(req.error)
+  })
+  expect(changed).toBe(1)
+  await expect(s.commit([{ put: 'secrets', key: 'b', value: 2 }])).rejects.toBeInstanceOf(StoreDisposedError)
+  await expect(s.read(['secrets'], (tx) => tx.count('secrets'))).rejects.toBeInstanceOf(StoreDisposedError)
+  expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(name)
+})
+
 test('persistence helpers degrade gracefully', async () => {
   expect(await requestPersistence(undefined)).toBe(false)
   expect(await persisted(undefined)).toBe(false)
