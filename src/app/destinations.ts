@@ -488,7 +488,9 @@ export async function absorb(
   remote: RemoteStore,
 ): Promise<{ added: number; left: number; error?: string }> {
   const before = (await h.log.keys()).size
-  const id = engine.addDest({ remote, label: remote.id, paused: false })
+  // A new identity each time: a picked folder is known by its name only, and what the engine remembers of one it
+  // listed less than 30 minutes ago (declined, or another folder of the same name) would leave objects out.
+  const id = engine.addDest({ remote, id: `import-${h.rng.id()}`, label: remote.id, paused: false })
   let error: string | undefined
   try {
     await engine.round(id)

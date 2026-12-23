@@ -7,6 +7,7 @@ import { memoryLocks } from '../core/ports/locks'
 import { seededRng } from '../core/ports/rng'
 import { createSyncEngine } from '../core/sync/engine'
 import { device, world } from '../core/sync/harness.test'
+import { DirImportStore } from '../core/sync/providers/dirImport'
 import { zipStore } from '../core/sync/providers/zip'
 import type { SyncScheduler } from '../core/sync/scheduler'
 import { loadCatalog } from '../i18n/index.ts'
@@ -307,6 +308,28 @@ describe('backup import', () => {
       expect(await absorb(hostOf(w, b, 113), b.engine, intact)).toEqual({ added, left: 0 })
     }
     expect(b.ws.courses.list().map((c) => c.title)).toEqual(['Bio', 'Law'])
+  })
+
+  test('a folder declined at first is imported whole when picked again', async () => {
+    const { w, objects } = await twoEdits(13)
+    const folder = () =>
+      new DirImportStore(
+        [...objects].map(([key, body]) => ({
+          name: key.split('/').at(-1) as string,
+          webkitRelativePath: `Cursus/${key}`,
+          size: body.length,
+          lastModified: 0,
+          arrayBuffer: async () => body.slice().buffer,
+        })),
+      )
+    const answers = [false, true]
+    const b = await device(131, w.clock, { confirmWorkspace: async () => answers.shift() === true })
+    b.ws.courses.create({ title: 'Mine' })
+    await b.commit()
+    expect((await absorb(hostOf(w, b, 132), b.engine, folder())).error).toBe('workspace')
+    expect(b.ws.courses.list().map((c) => c.title)).toEqual(['Mine'])
+    expect((await absorb(hostOf(w, b, 133), b.engine, folder())).error).toBeUndefined()
+    expect(new Set(b.ws.courses.list().map((c) => c.title))).toEqual(new Set(['Mine', 'Bio', 'Law']))
   })
 
   test('says so when the picked folder is an encrypted backup this device cannot open', async () => {
