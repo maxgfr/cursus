@@ -7,6 +7,7 @@ import { createKeyring, type DestinationKeyring } from '../core/crypto/keyring'
 import { createSealer } from '../core/crypto/sealer'
 import { type Secrets, secretsVault } from '../core/storage/secrets'
 import { createSyncEngine, type SyncEngineImpl, type SyncEngineOptions } from '../core/sync/engine'
+import { destinationId } from '../core/sync/identity'
 import type { SyncScheduler } from '../core/sync/scheduler'
 
 /**
@@ -330,6 +331,25 @@ export function restoreDestinations(h: Host, engine: SyncEngineImpl, scheduler: 
     p.catch(() => restored.delete(engine))
   }
   return p
+}
+
+type S3Record = Extract<DestRecord, { kind: 's3' }>
+
+/** Where the encrypted copy of an S3 destination goes: next to it, in the same bucket. */
+export const sealedPrefix = (r: S3Record): string => `${r.prefix || 'cursus'}-sealed`
+
+/**
+ * The destinations that can be encrypted: S3, not encrypted, and without an encrypted copy on this device already.
+ * Encrypting one of those again would write a second key over the copy in use.
+ */
+export function sealable(records: readonly DestRecord[]): S3Record[] {
+  const ids = new Set(records.map((r) => r.id))
+  return records.filter(
+    (r): r is S3Record =>
+      r.kind === 's3' &&
+      !r.sealed &&
+      !ids.has(destinationId({ type: 's3', endpoint: r.endpoint, bucket: r.bucket, prefix: sealedPrefix(r) })),
+  )
 }
 
 /** Saves the record under its provider identity, attaches it, and returns it. */

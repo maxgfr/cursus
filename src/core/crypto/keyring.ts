@@ -203,7 +203,11 @@ export interface KeyringOptions {
 
 export interface DestinationKeyring extends DestKeyring {
   learn(files: KeyFile[]): Promise<void>
-  /** A new data key for a destination being sealed; returns the key file to write there FIRST. */
+  /**
+   * A new data key for a destination being sealed; returns the key file to write there FIRST. It is then the only
+   * unlocked key: one left by an earlier, unfinished attempt could otherwise seal the copy (`current()` takes the
+   * smallest key id), and the passphrase just chosen would not open it on another device.
+   */
   create(passphrase: string): Promise<KeyFile & { keyId: string }>
   /**
    * Unlocks every known key file this passphrase opens; returns how many keys became available. A key opened
@@ -313,6 +317,7 @@ export function createKeyring(o: KeyringOptions): DestinationKeyring {
       const extractable = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, true, DEK_USAGES)
       raw.fill(0)
       const { file, stored } = await wrapNew(extractable, keyId, passphrase)
+      await ring.lock()
       await o.secrets.set(dekName(keyId), stored)
       await remember([file])
       return { ...file, keyId }

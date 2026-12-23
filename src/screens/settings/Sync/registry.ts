@@ -22,6 +22,8 @@ export {
   restoreDestinations,
   saveDraft,
   saveRecord,
+  sealable,
+  sealedPrefix,
   setPasswordSeals,
   syncNow,
   takeCallback,

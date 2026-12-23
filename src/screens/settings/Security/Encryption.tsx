@@ -18,6 +18,8 @@ import {
   keyringFor,
   passwordSeals,
   saveRecord,
+  sealable,
+  sealedPrefix,
   setPasswordSeals,
 } from '../Sync/registry.ts'
 import styles from '../Sync/settings.module.css'
@@ -68,8 +70,8 @@ export function EncryptionSection({
   }, [guard, guardTick])
 
   const all = records ?? []
-  const sealable = all.filter((r): r is Extract<DestRecord, { kind: 's3' }> => r.kind === 's3' && !r.sealed)
-  const source = sealable.find((r) => r.id === chosen) ?? sealable[0]
+  const candidates = sealable(all)
+  const source = candidates.find((r) => r.id === chosen) ?? candidates[0]
   const withPassword = hasPassword && lock === 'password'
   const mismatch = again !== '' && again !== pass
   const tooShort = pass !== '' && pass.length < PASSPHRASE_MIN_LENGTH
@@ -93,7 +95,7 @@ export function EncryptionSection({
       const from = await buildRemote(rt, source)
       const draft = {
         ...source,
-        prefix: `${source.prefix || 'cursus'}-sealed`,
+        prefix: sealedPrefix(source),
         label: `${source.label} · ${t('common.sealed')}`,
         sealed: true,
         paused: false,
@@ -123,7 +125,7 @@ export function EncryptionSection({
         {t('common.setSeal')}
       </h2>
       <p className={styles.prose}>{t('common.sealBody')}</p>
-      {sealable.length === 0 ? (
+      {candidates.length === 0 ? (
         <p className={styles.note}>{all.length === 0 ? t('sync.sealNoDestination') : t('sync.sealNothingToSeal')}</p>
       ) : (
         <form
@@ -137,7 +139,7 @@ export function EncryptionSection({
           <label className={styles.section}>
             <span className={styles.label}>{t('sync.sealWhich')}</span>
             <select className={styles.select} value={source?.id ?? ''} onChange={(e) => setChosen(e.target.value)}>
-              {sealable.map((r) => (
+              {candidates.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}
                 </option>

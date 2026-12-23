@@ -213,6 +213,37 @@ describe('sealed destinations end to end', () => {
     expect(w.bucket.keys('cursus/')).toEqual([])
   })
 
+  test('sealing again after an unfinished attempt: the last passphrase alone opens the whole copy', async () => {
+    const w = world()
+    const a = await device(1, w.clock)
+    const source = memoryRemote({ bucket: w.bucket, prefix: 'cursus' })
+    const sourceId = a.engine.addDest({ remote: source })
+    await a.attach(new Uint8Array(64).fill(1))
+    a.ws.courses.create({ title: 'Bio' })
+    await a.commit()
+    await a.engine.round(sourceId)
+    // Key ids are random and the smallest unlocked one seals: several seeds, so that both orders happen.
+    for (let seed = 50; seed < 58; seed++) {
+      const target = memoryRemote({ bucket: w.bucket, prefix: `sealed-${seed}` })
+      const ring = keyring(seed, target.id)
+      // First attempt: the key is made, then the connection drops before anything is copied.
+      await ring.create('the first passphrase')
+      const keyFile = await ring.create('the second passphrase')
+      const sealer = createSealer(seededRng(seed + 100))
+      const report = await sealDestination({ source, target, keyring: ring, sealer, keyFile })
+      expect(report.ok).toBe(true)
+      // Another device, told the last passphrase only, with the key files the destination holds.
+      const other = keyring(seed + 200, target.id)
+      for (const e of await all(target.list('keys/')))
+        await other.learn([{ key: e.key, body: (await target.get(e)) as Uint8Array }])
+      expect(await other.unlock('the second passphrase')).toBe(1)
+      for (const e of await all(target.list(''))) {
+        const body = (await target.get(e)) as Uint8Array
+        if (isSealed(body)) expect((await sealer.open(other, e.key, body)).length).toBeGreaterThanOrEqual(0)
+      }
+    }
+  }, 30_000)
+
   test('a sealed root shows fmt/v1 right after its key file, and its ws/ marker is sealed', async () => {
     const w = world()
     const empty = memoryRemote({ bucket: w.bucket, prefix: 'empty' })

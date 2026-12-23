@@ -21,6 +21,8 @@ import {
   type Host,
   keyringFor,
   saveRecord,
+  sealable,
+  sealedPrefix,
 } from './destinations.ts'
 
 async function setup(seed = 1) {
@@ -90,6 +92,19 @@ describe('sealed destinations', () => {
     await d.commit()
     await engine.round(id)
     expect(engine.status().dests.find((x) => x.id === id)?.state).toBe('needs-passphrase')
+  })
+})
+
+describe('what can be encrypted', () => {
+  test('a destination whose encrypted copy is on this device already is not offered again', async () => {
+    const { host, engine } = await setup(20)
+    const s3 = { kind: 's3', id: '', label: 'b', endpoint: 'http://localhost:9000', region: 'us-east-1' } as const
+    const at = { ...s3, bucket: 'b', prefix: 'cursus', accessKeyId: 'k', secretAccessKey: 's' }
+    const plain = await commit(host, engine, at)
+    const other = await commit(host, engine, { ...at, bucket: 'c' })
+    expect(sealable([plain, other]).map((r) => r.id)).toEqual([plain.id, other.id])
+    const copy = await commit(host, engine, { ...at, prefix: sealedPrefix(at), sealed: true })
+    expect(sealable([plain, other, copy]).map((r) => r.id)).toEqual([other.id])
   })
 })
 
