@@ -30,7 +30,8 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
       // App shell, workers (pdf.js, sql.js wasm), KaTeX fonts, pdf.js cmaps, standard fonts and ICC profiles.
       globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,woff,woff2,ttf,wasm,bcmap,pfb,icc}'],
       // Splash screens are fetched by iOS at install, not by the app: no point precaching ~50 large PNGs.
-      globIgnores: ['**/apple-splash-*.png'],
+      // The link preview picture is for other sites, never shown by the app.
+      globIgnores: ['**/apple-splash-*.png', 'og.png'],
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       navigateFallback: 'index.html',
       navigateFallbackDenylist: [/oauth-callback/],
