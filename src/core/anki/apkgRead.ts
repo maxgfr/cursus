@@ -2,6 +2,7 @@ import { unzipSync } from 'fflate'
 import { decompress } from 'fzstd'
 import type { BlobStore } from '../contracts/log'
 import type { Id, NewReview, Rating } from '../contracts/workspace'
+import { isReviewTime } from '../model/reviewCodec'
 import { PATH_SEPARATOR } from '../model/sections'
 
 export { PATH_SEPARATOR }
@@ -243,7 +244,7 @@ export async function importApkg(
   const revlogByCard = new Map<number, typeof collection.revlog>()
   for (const r of collection.revlog) {
     // A hostile or damaged row (ease 'x' reads as NaN, which no range test catches) is left out, never written.
-    if (!isAnkiRating(r.ease) || !Number.isFinite(r.id) || r.type === 4) continue
+    if (!isAnkiRating(r.ease) || !isReviewTime(r.id) || r.type === 4) continue
     const list = revlogByCard.get(r.cid) ?? []
     list.push(r)
     revlogByCard.set(r.cid, list)

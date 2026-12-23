@@ -58,6 +58,7 @@ describe('review codec', () => {
     ['a rating out of range', '[1,"r1","c1",5,1,1,"d"]'],
     ['a fractional rating', '[1,"r1","c1",2.5,1,1,"d"]'],
     ['a time that is not a number', '[1,"r1","c1",3,null,1,"d"]'],
+    ['a time no date can hold', '[1,"r1","c1",3,9000000000000000,1,"d"]'],
     ['an answer time that is not a number', '[1,"r1","c1",3,1,"1","d"]'],
     ['a numeric id', '[1,7,"c1",3,1,1,"d"]'],
     ['a numeric card', '[1,"r1",7,3,1,1,"d"]'],

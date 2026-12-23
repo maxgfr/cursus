@@ -47,6 +47,15 @@ export class InvalidReviewError extends Error {
   }
 }
 
+/**
+ * Latest and earliest review times, in ms: some 250 000 years from 1970, well inside what a `Date` holds (8.64e15),
+ * so that the due date computed from any review is a date too. The schedule is computed from every review of a card,
+ * and one time that no date can hold makes that fail.
+ */
+const MAX_REVIEW_TIME = 8e15
+export const isReviewTime = (v: unknown): v is number =>
+  typeof v === 'number' && v >= -MAX_REVIEW_TIME && v <= MAX_REVIEW_TIME
+
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== ''
 
 /**
@@ -63,7 +72,7 @@ export function reviewProblem(e: unknown): string | null {
   }
   if (!isId(r.cardId)) return 'card id is not a non-empty string'
   if (!isRating(r.rating)) return `rating ${String(r.rating)} is not an integer from 1 to 4`
-  if (!isNumber(r.at)) return `time ${String(r.at)} is not a finite number`
+  if (!isReviewTime(r.at)) return `time ${String(r.at)} is not a date`
   if (!isNumber(r.ms)) return `answer time ${String(r.ms)} is not a finite number`
   if (typeof r.dev !== 'string') return 'device is not a string'
   if (r.sid !== undefined && !isId(r.sid)) return 'session id is not a non-empty string'
@@ -117,7 +126,7 @@ export function decodeEvent(s: unknown, index: number): Review {
     typeof id !== 'string' ||
     typeof cardId !== 'string' ||
     !isRating(rating) ||
-    !isNumber(at) ||
+    !isReviewTime(at) ||
     !isNumber(ms) ||
     typeof dev !== 'string' ||
     (t.length >= 8 && sid !== 0 && typeof sid !== 'string') ||

@@ -237,6 +237,7 @@ describe('a damaged or hostile revlog', () => {
   test.each([
     ['an ease that is not a number', "update revlog set ease = 'x' where id = (select min(id) from revlog)"],
     ['a fractional ease', 'update revlog set ease = 2.5 where id = (select min(id) from revlog)'],
+    ['a time no date can hold', 'update revlog set id = 9000000000000000 where id = (select max(id) from revlog)'],
   ])('%s: the row is left out, the rest imported, nothing unreadable written', async (_, sql) => {
     const bytes = await tampered(sql)
     const { ws, blobs } = setup()

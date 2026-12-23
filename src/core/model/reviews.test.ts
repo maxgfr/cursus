@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import type { NewReview, Review } from '../contracts/workspace'
 import { virtualClock } from '../ports/clock'
 import { seededRng } from '../ports/rng'
+import { createScheduler } from '../srs/fsrs'
 import { InvalidReviewError } from './reviewCodec'
 import { ReviewLog, reviewEvents } from './reviews'
 import { ROOT } from './schema'
@@ -211,6 +212,18 @@ describe('review log: legacy array and compact log', () => {
     const kept = log.record({ cardId: 'c1', rating: 3, at: 1, ms: 1 })
     doc.getArray<unknown>(ROOT.reviewLog).push(['[1,"bad","c1",null,2,0,"dev"]'])
     const w = createWorkspace(doc, { rng: seededRng(16), clock: virtualClock(), deviceId: 'd' })
+    expect(ids(w.reviews.forCard('c1'))).toEqual([kept])
+    expect(w.reviews.quarantined()).toMatchObject([{ log: 'compact', index: 1, kind: 'malformed' }])
+  })
+
+  test('a review at a time no date can hold cannot stop the schedule once synced', () => {
+    // What an earlier build wrote for an Anki row whose time was far out of range.
+    const { doc, log } = device(21)
+    const kept = log.record({ cardId: 'c1', rating: 3, at: 1_700_000_000_000, ms: 1 })
+    doc.getArray<unknown>(ROOT.reviewLog).push(['[1,"bad","c1",3,9000000000000000,0,"dev"]'])
+    const w = createWorkspace(doc, { rng: seededRng(22), clock: virtualClock(), deviceId: 'd' })
+    const state = createScheduler({ desiredRetention: 0.9 }).replay('c1', w.reviews.forCard('c1'))
+    expect(Number.isFinite(state.due)).toBe(true)
     expect(ids(w.reviews.forCard('c1'))).toEqual([kept])
     expect(w.reviews.quarantined()).toMatchObject([{ log: 'compact', index: 1, kind: 'malformed' }])
   })
