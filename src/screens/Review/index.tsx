@@ -254,6 +254,11 @@ function ReviewRun({ sessionId }: { sessionId: Id | null }) {
         return
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      // A key held down acts once: it would show each answer and grade it, card after card.
+      if (e.repeat) {
+        if (e.key === ' ' || e.key === 'Enter') e.preventDefault()
+        return
+      }
       if (e.key === ' ' && !revealed && card) {
         // A focused button handles Space itself (and the reveal button reveals).
         if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return

@@ -547,6 +547,29 @@ test('Space pressed the moment the card paints reveals it', async ({ page }) => 
   expect(errors).toEqual([])
 })
 
+test('Space held down shows the answer and stops there: it grades nothing', async ({ page }, info) => {
+  test.skip(isPhone(info.project.name), 'no hardware keyboard on the phone')
+  await seed(page, {
+    course: 'Biology',
+    cards: [
+      { front: 'Powerhouse of the cell?', back: 'The mitochondrion' },
+      { front: 'Site of photosynthesis?', back: 'The chloroplast' },
+    ],
+  })
+  await openReview(page)
+  await expect(page.getByTestId('remaining')).toHaveText('2 left')
+  await page.keyboard.down('Space')
+  await expect(page.getByTestId('answer')).toBeVisible()
+  // Pressed again without being released: what the system sends while the key is held.
+  for (let i = 0; i < 3; i++) await page.keyboard.down('Space')
+  await page.keyboard.up('Space')
+  await expect(page.getByTestId('remaining')).toHaveText('2 left')
+  await expect(page.getByTestId('answer')).toBeVisible()
+  // Pressed anew, it gives Good.
+  await page.keyboard.press('Space')
+  await expect(page.getByTestId('remaining')).toHaveText('1 left')
+})
+
 test('Esc leaves the review for where it was opened from', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'no hardware keyboard on the phone')
   await seed(page, { course: 'Biology', cards: [{ front: 'Powerhouse of the cell?', back: 'The mitochondrion' }] })
