@@ -47,6 +47,10 @@ export function examTime(date: string): number {
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, 12).getTime()
 }
 
+/** Whether a course's exam date names a day: a typed year of five digits, or an imported package, may not. */
+export const isExamDay = (date: string | undefined): date is string =>
+  date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T12:00:00`))
+
 const pick = (r: { at: number; ms: number; rating: number }) => ({ at: r.at, ms: r.ms, rating: r.rating })
 
 export function computeStats(ws: ModelWorkspace, now: number): StatsData {
@@ -78,7 +82,7 @@ export function computeStats(ws: ModelWorkspace, now: number): StatsData {
 
   const exams: ExamRow[] = []
   for (const c of courses) {
-    if (!c.examDate) continue
+    if (!isExamDay(c.examDate)) continue
     const plan: ExamPlan = { examAt: examTime(c.examDate), tzOffsetMin: tz }
     if (studyDay(plan.examAt, tz) < today) continue
     const own = cards.flatMap((k) => (k.courseId === c.id ? [states.get(k.id) ?? newCardState(k.id)] : []))

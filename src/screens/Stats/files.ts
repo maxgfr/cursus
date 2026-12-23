@@ -4,6 +4,7 @@ import { buildIcs } from '../../core/export/ics'
 import { livePlans } from '../../core/model/sessions'
 import type { ModelWorkspace } from '../../core/model/workspace'
 import { icsPlans } from '../Sessions/calendar.ts'
+import { isExamDay } from './compute.ts'
 import { download, safeName } from './download.ts'
 
 /**
@@ -42,7 +43,9 @@ export function downloadCalendar(
   labels: { daily: string; examPrefix: string },
   now = Date.now(),
 ): void {
-  const exams = ws.courses.list().flatMap((c) => (c.examDate ? [{ id: c.id, title: c.title, date: c.examDate }] : []))
+  const exams = ws.courses
+    .list()
+    .flatMap((c) => (isExamDay(c.examDate) ? [{ id: c.id, title: c.title, date: c.examDate }] : []))
   const ics = buildIcs({
     now,
     daily: { hour: 18, minute: 0, summary: labels.daily },
