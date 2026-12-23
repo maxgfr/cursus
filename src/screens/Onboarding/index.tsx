@@ -112,13 +112,17 @@ export default function Onboarding() {
             <strong>{t('today.obLoop2Title')}</strong>
             <span>
               {aiReady
-                ? t('today.obLoop2Body', { generate: t('ai.generate'), newCard: t('course.addCard') })
-                : t('today.obLoop2BodyNoAi', { newCard: t('course.addCard') })}
+                ? t('today.obLoop2Body', {
+                    generate: t('ai.generate'),
+                    newCard: t('course.addCard'),
+                    cards: t('course.tabCards'),
+                  })
+                : t('today.obLoop2BodyNoAi', { newCard: t('course.addCard'), cards: t('course.tabCards') })}
             </span>
           </li>
           <li>
             <strong>{t('today.obLoop3Title')}</strong>
-            <span>{t('today.obLoop3Body', { today: t('common.today'), start: t('common.start') })}</span>
+            <span>{t('today.obLoop3Body', { today: t('common.today'), review: t('today.review') })}</span>
           </li>
         </ol>
       </section>

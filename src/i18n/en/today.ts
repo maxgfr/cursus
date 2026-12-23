@@ -82,10 +82,10 @@ export const today = {
   obLoop1Title: 'Add what you study',
   obLoop1Body: 'In a course, tap “{add}”: a note, a PDF, slides or photos.',
   obLoop2Title: 'Turn it into cards',
-  obLoop2Body: 'Tap “{generate}” to have AI suggest them from your sources, or “{newCard}” to write one.',
-  obLoop2BodyNoAi: 'Tap “{newCard}” to write one: a question on one side, the answer on the other.',
+  obLoop2Body: 'Tap “{generate}” to have AI suggest them from your sources, or “{newCard}” under {cards} to write one.',
+  obLoop2BodyNoAi: 'Under {cards}, tap “{newCard}” to write one: a question on one side, the answer on the other.',
   obLoop3Title: 'Review a few minutes a day',
-  obLoop3Body: 'On {today}, tap “{start}”. Each card comes back just before you would forget it.',
+  obLoop3Body: 'On {today}, tap “{review}”. Each card comes back just before you would forget it.',
   obDataBody:
     'Everything stays on this device, with no account. Add a backup in Settings › Sync to keep a copy elsewhere.',
   obAiTitle: 'AI, only if you want it',

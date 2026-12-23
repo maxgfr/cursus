@@ -504,6 +504,7 @@ test('Onboarding: install first, Safari tab warning, storage health and an expli
   await expect(main.getByRole('link')).toHaveCount(5)
   await page.goto('./#/')
   await expect(page.getByRole('heading', { name: /due today$/ })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: /^Review\b/ })).toBeVisible()
   await expect(page.getByRole('main').getByRole('button', { name: /^Demo: Cell biology/ })).toContainText(
     '3 cards · Review this course',
   )
@@ -521,8 +522,9 @@ test('first launch: an empty library opens the welcome once, which ends on a fir
   await expect(page.getByRole('heading', { name: 'How Cursus works' })).toBeVisible()
   const steps = page.getByRole('main').getByRole('listitem')
   await expect(steps.filter({ hasText: 'Add what you study' })).toBeVisible()
-  await expect(steps.filter({ hasText: 'Turn it into cards' })).toBeVisible()
-  await expect(steps.filter({ hasText: 'Review a few minutes a day' })).toBeVisible()
+  // They name the buttons as they read on the screens: “New card” is in the Cards tab, “Review” on Today.
+  await expect(steps.filter({ hasText: 'Turn it into cards' })).toContainText('Under Cards, tap “New card”')
+  await expect(steps.filter({ hasText: 'Review a few minutes a day' })).toContainText('On Today, tap “Review”')
   await expect(page.getByRole('heading', { name: 'Storage on this device' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'On this device (free, offline)' })).toHaveAttribute(
     'href',

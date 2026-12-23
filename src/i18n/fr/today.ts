@@ -93,10 +93,11 @@ export const today = {
   obLoop1Body: 'Dans un cours, touchez « {add} » : une note, un PDF, des diapositives ou des photos.',
   obLoop2Title: 'Transformez-le en cartes',
   obLoop2Body:
-    'Touchez « {generate} » pour que l’IA les propose à partir de vos sources, ou « {newCard} » pour en écrire une.',
-  obLoop2BodyNoAi: 'Touchez « {newCard} » pour en écrire une : une question au recto, la réponse au verso.',
+    'Touchez « {generate} » pour que l’IA les propose à partir de vos sources, ou « {newCard} » sous {cards} pour en écrire une.',
+  obLoop2BodyNoAi:
+    'Sous {cards}, touchez « {newCard} » pour en écrire une : une question au recto, la réponse au verso.',
   obLoop3Title: 'Révisez quelques minutes par jour',
-  obLoop3Body: 'Dans {today}, touchez « {start} ». Chaque carte revient juste avant que vous ne l’oubliiez.',
+  obLoop3Body: 'Dans {today}, touchez « {review} ». Chaque carte revient juste avant que vous ne l’oubliiez.',
   obDataBody:
     'Tout reste sur cet appareil, sans compte. Ajoutez une sauvegarde dans Réglages › Sync pour en garder une copie ailleurs.',
   obAiTitle: 'L’IA, seulement si vous le souhaitez',
