@@ -187,6 +187,23 @@ describe('nested decks (nested.apkg, made by the Anki engine)', () => {
   })
 })
 
+test('a deck whose course was deleted forever can be imported again; one whose course is in the trash is still there', async () => {
+  const { ws, blobs } = setup()
+  const bytes = await fixture('legacy.apkg')
+  await importApkg(bytes, ws, blobs)
+  const [bio, geo] = ws.courses.list().map((c) => c.id)
+  if (!bio || !geo) throw new Error('missing courses')
+  ws.courses.trash(bio)
+  ws.courses.trash(geo)
+  expect(await importApkg(bytes, ws, blobs)).toMatchObject({ imported: 0, skipped: 4 })
+  ws.courses.purge(bio)
+  expect(await importApkg(bytes, ws, blobs)).toMatchObject({ imported: 2, skipped: 2 })
+  expect(ws.courses.list().map((c) => c.title)).toEqual(['Bio'])
+  expect(ws.cards.list({ courseId: ws.courses.list()[0]?.id })).toHaveLength(2)
+  // The new cards are known in turn.
+  expect(await importApkg(bytes, ws, blobs)).toMatchObject({ imported: 0, skipped: 4 })
+})
+
 test('an import failing after its subsets are created leaves nothing behind', async () => {
   const { ws, blobs } = setup()
   const create = ws.cards.create.bind(ws.cards)

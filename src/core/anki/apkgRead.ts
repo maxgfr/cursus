@@ -196,10 +196,11 @@ export async function importApkg(
   const { format, collection, media } = await readApkg(bytes)
   const convert = opts.htmlToMarkdown ?? turndownConverter
   // Every card that still exists, live, trashed or hidden inside a trashed subset; a card deleted forever
-  // (purged) may come back.
+  // (purged), itself or with its course, may come back.
+  const goneCourses = new Set(ws.courses.all().flatMap((c) => (c.purgedAt === undefined ? [] : [c.id])))
   const known = new Set<string>()
   for (const c of ws.cards.all()) {
-    if (c.purgedAt !== undefined) continue
+    if (c.purgedAt !== undefined || goneCourses.has(c.courseId)) continue
     known.add(c.id)
     if (c.ankiGuid) known.add(c.ankiGuid)
   }
