@@ -176,6 +176,21 @@ describe('CSV/TSV import', () => {
     expect(parseDelimited('#separator:Pipe\na|b')).toEqual([['a', 'b']])
   })
 
+  test('a semicolon inside the first answer of a comma file does not split it', () => {
+    expect(parseDelimited('Paris,France; Europe\nRome,Italy\n')).toEqual([
+      ['Paris', 'France; Europe'],
+      ['Rome', 'Italy'],
+    ])
+    // Files read as before: semicolons with commas in the texts, one line short of a field, a single line.
+    expect(parseDelimited('chat;cat, pet\nchien;dog')).toEqual([
+      ['chat', 'cat, pet'],
+      ['chien', 'dog'],
+    ])
+    expect(parseDelimited('chat;cat, pet\nchien')).toEqual([['chat', 'cat, pet'], ['chien']])
+    expect(parseDelimited('a, b; c')).toEqual([['a, b', ' c']])
+    expect(parseDelimited('a\tb; c, d\ne')).toEqual([['a', 'b; c, d'], ['e']])
+  })
+
   test('Quizlet TSV and CSV with a header row', () => {
     const w = ws()
     const c = w.courses.create({ title: 'C' })

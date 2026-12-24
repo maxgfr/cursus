@@ -3,7 +3,8 @@ import type { ModelWorkspace } from '../model/workspace'
 
 /**
  * Parses delimited text (RFC 4180 quoting). The separator is the Anki `#separator:` header
- * when present, else tab, semicolon or comma, whichever the first data line holds.
+ * when present, else tab, semicolon or comma, whichever the first data line holds (the comma before the semicolon
+ * when only the comma splits every line).
  * Anki header lines (`#key:value`) are skipped.
  */
 export function parseDelimited(text: string): string[][] {
@@ -18,7 +19,10 @@ export function parseDelimited(text: string): string[][] {
     }
     body += line
   }
-  sep ??= detect(body)
+  return split(body, sep ?? detect(body))
+}
+
+function split(body: string, sep: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -54,8 +58,11 @@ const ANKI_SEPARATORS: Record<string, string> = { tab: '\t', comma: ',', semicol
 
 function detect(body: string): string {
   const first = body.split('\n', 1)[0] ?? ''
-  for (const s of ['\t', ';', ',']) if (first.includes(s)) return s
-  return '\t'
+  if (first.includes('\t')) return '\t'
+  if (!first.includes(';')) return first.includes(',') ? ',' : '\t'
+  // Both may stand in the first line, one of them inside a text: the comma only when it alone splits every line.
+  const everyLine = (sep: string): boolean => split(body, sep).every((r) => r.length > 1)
+  return first.includes(',') && !everyLine(';') && everyLine(',') ? ',' : ';'
 }
 
 /** The chosen subset is gone or belongs to another course. */
