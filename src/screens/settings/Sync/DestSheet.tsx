@@ -17,6 +17,7 @@ import { useAction } from './hooks.tsx'
 import { type DestRecord, deleteRecord, keyringFor, saveRecord, syncNow } from './registry.ts'
 import { S3Form } from './S3Form.tsx'
 import styles from './settings.module.css'
+import { verifyReport } from './verifyReport.ts'
 
 /** One line saying where a destination stands, from the verified status only. */
 export function stateText(t: Translate, d: EngineDestStatus): string {
@@ -62,16 +63,13 @@ export function DestSheet({ rt, engine, scheduler, status: d, record, onClose, o
       const r = await engine.verify(d.id, (done, total) => setProgress({ done, total }))
       setProgress(null)
       await engine.refresh()
-      const tone = r.corrupt > 0 ? 'bad' : r.repaired > 0 ? 'warn' : 'ok'
-      setReport({
-        tone,
-        text:
-          r.corrupt > 0
-            ? t('sync.verifyCorrupt', { count: r.corrupt })
-            : r.repaired > 0
-              ? t('sync.verifyRepaired', { count: r.repaired })
-              : t('sync.verifyOk'),
-      })
+      setReport(
+        verifyReport(
+          t,
+          r,
+          engine.status().dests.find((x) => x.id === d.id),
+        ),
+      )
     })
 
   const drill = () =>
