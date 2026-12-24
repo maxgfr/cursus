@@ -132,6 +132,9 @@ test('markdown cannot restyle or cover the app', async ({ page }) => {
       'text',
       '<style>body { visibility: hidden }</style>',
       '<div id="cover" style="position: fixed; inset: 0; color: red">cover</div>',
+      '<math id="maths" style="position: fixed; inset: 0; color: red"><mi>x</mi></math>',
+      // A field named "style" hides the form's own.
+      '<form id="form" style="position: fixed; inset: 0"><input name="style"></form>',
       '$\\sqrt{x}$',
     ].join('\n\n')
     const host = document.createElement('div')
@@ -141,11 +144,13 @@ test('markdown cannot restyle or cover the app', async ({ page }) => {
     return {
       body: getComputedStyle(document.body).visibility,
       position: getComputedStyle(cover).position,
+      maths: getComputedStyle(host.querySelector('#maths') as Element).position,
+      form: getComputedStyle(host.querySelector('#form') as Element).position,
       color: cover.style.color,
       mathStyles: host.querySelectorAll('.katex [style]').length,
     }
   })
-  expect(result).toMatchObject({ body: 'visible', position: 'static', color: 'red' })
+  expect(result).toMatchObject({ body: 'visible', position: 'static', maths: 'static', form: 'static', color: 'red' })
   expect(result.mathStyles).toBeGreaterThan(0)
 })
 
