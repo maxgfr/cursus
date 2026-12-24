@@ -24,7 +24,7 @@ const ITEMS = ['cards', 'sources', 'fiches'] as const
 
 /**
  * Subsets the student moved to the trash themselves, most recent first. Items they trashed one by one are
- * listed on their own and are not counted here.
+ * listed on their own and are not counted here; nor is a subset below that they trashed itself, with what it holds.
  */
 export function trashedSections(ws: ModelWorkspace): TrashedSection[] {
   const tree = ws.sections.tree()
@@ -32,12 +32,15 @@ export function trashedSections(ws: ModelWorkspace): TrashedSection[] {
   for (const s of ws.sections.list({ trashed: true })) {
     const course = ws.courses.get(s.courseId)
     const path = [course?.title ?? '', ...tree.chain(s.id).map((x) => x.name)].filter((x) => x !== '')
-    const sections = tree.subtree(s.id).filter((id) => id !== s.id && tree.get(id)?.deletedAt === undefined)
+    // The trashed subset an entity comes back with: the nearest one above it, or itself.
+    const own = (chain: readonly Id[]): boolean =>
+      chain.includes(s.id) && chain.findLast((id) => tree.get(id)?.deletedAt !== undefined) === s.id
+    const sections = tree.subtree(s.id).filter((id) => id !== s.id && own(tree.chain(id).map((x) => x.id)))
     const inside = { sections, cards: [] as Id[], sources: [] as Id[], fiches: [] as Id[] }
     for (const kind of ITEMS) {
       for (const e of ws[kind].all()) {
         if (e.purgedAt !== undefined || e.deletedAt !== undefined) continue
-        if (tree.locate(e).includes(s.id)) inside[kind].push(e.id)
+        if (own(tree.locate(e))) inside[kind].push(e.id)
       }
     }
     out.push({

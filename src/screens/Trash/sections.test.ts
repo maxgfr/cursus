@@ -40,3 +40,20 @@ test('delete forever removes the subset and everything still filed in it, nothin
   // Never resurfacing at the course root once its subset is gone.
   expect(ws.cards.list().map((c) => c.id)).toEqual([root])
 })
+
+test('a subset trashed on its own keeps what it holds when the one above it is deleted forever', () => {
+  const { ws, contracts, formation, a, b, root } = library()
+  const clauses = ws.sections.create({ courseId: ws.courses.list()[0]?.id ?? '', parentId: formation, name: 'Clauses' })
+  const c = ws.cards.create({ courseId: ws.courses.list()[0]?.id ?? '', sectionId: clauses, kind: 'basic' })
+  ws.sections.trash(formation)
+  ws.sections.trash(contracts)
+  const above = trashedSections(ws).find((t) => t.id === contracts)
+  if (!above) throw new Error('not listed')
+  expect(above.contents).toEqual({ sections: 0, cards: 1, sources: 0, fiches: 0 })
+  purgeSection(ws, above)
+  expect(ws.cards.get(a)).toBeUndefined()
+  // Still in the trash, whole: restoring it brings its cards back.
+  expect(trashedSections(ws)).toMatchObject([{ id: formation, contents: { sections: 1, cards: 2 } }])
+  ws.sections.restore(formation)
+  expect(new Set(ws.cards.list().map((x) => x.id))).toEqual(new Set([b, root, c]))
+})
