@@ -98,11 +98,23 @@ export class SearchIndex {
     const ms = this.ms
     if (!ms) return
     const dirty = new Map<Id, EntityCollection>()
+    const courses = this.root('courses')
+    /** Courses trashed, restored, deleted forever or just arrived: what they hold changes visibility with them. */
+    const turned = new Set<Id>()
     for (const type of tr.changedParentTypes.keys()) {
       // A section renamed, moved or trashed changes the path and visibility of everything filed below it.
       if (Object.is(type, this.sectionRoot) || type.parent === this.sectionRoot) {
         for (const kind of KINDS)
           for (const [id, m] of this.root(kind)) if (typeof m.get('sectionId') === 'string') dirty.set(id, kind)
+      }
+      if (Object.is(type, courses) || type.parent === courses) {
+        const keys = tr.changed.get(type) ?? []
+        for (const key of keys) {
+          if (key === null) continue
+          if (Object.is(type, courses)) turned.add(key)
+          else if ((key === 'deletedAt' || key === 'purgedAt') && type._item?.parentSub)
+            turned.add(type._item.parentSub)
+        }
       }
       for (const kind of KINDS) {
         const root = this.root(kind)
@@ -120,6 +132,10 @@ export class SearchIndex {
         }
       }
     }
+    if (turned.size > 0) {
+      for (const kind of KINDS)
+        for (const [id, m] of this.root(kind)) if (turned.has(String(m.get('courseId')))) dirty.set(id, kind)
+    }
     for (const [id, kind] of dirty) this.reindex(ms, kind, id)
   }
 
@@ -127,14 +143,20 @@ export class SearchIndex {
     return !ms.has(id) || this.root(kind).get(id) === undefined
   }
 
+  /** In the trash or deleted forever; a course this device does not know yet is neither. */
+  private gone(m: Y.Map<unknown> | undefined): boolean {
+    return m !== undefined && (m.get('deletedAt') !== undefined || m.get('purgedAt') !== undefined)
+  }
+
   private reindex(ms: MiniSearch<Doc>, kind: EntityCollection, id: Id): void {
     const m = this.root(kind).get(id)
-    const live = m && m.get('deletedAt') === undefined && m.get('purgedAt') === undefined
     if (ms.has(id)) ms.discard(id)
-    if (!m || !live) return
+    if (!m || this.gone(m)) return
     const title = m.get('title')
     const rawCourse = kind === 'courses' ? id : m.get('courseId')
     const courseId = typeof rawCourse === 'string' ? rawCourse : ''
+    // What a trashed course holds is hidden with it, as what a trashed section holds is.
+    if (this.gone(this.root('courses').get(courseId))) return
     const sectionId = m.get('sectionId')
     const place = { courseId, ...(typeof sectionId === 'string' ? { sectionId } : {}) }
     const tree = place.sectionId === undefined ? null : this.tree()
