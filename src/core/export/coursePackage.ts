@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { blobIdOf, blobIdsIn, photoRef } from '../content/photos'
 import type { BlobStore } from '../contracts/log'
 import type { Id } from '../contracts/workspace'
-import type { CardOrigin } from '../model/schema'
+import type { CardOrigin, SourceSupport } from '../model/schema'
 import type { ModelWorkspace } from '../model/workspace'
 
 export const COURSE_EXT = '.cursus-course'
@@ -12,6 +12,14 @@ const ENTRY = 'course.json'
 /** Stored files travel as `media/<h64>` entries next to `course.json` (packages made before files have none). */
 const MEDIA_DIR = 'media/'
 const H64 = /^[0-9a-f]{64}$/
+/**
+ * How a slide deck or a document filed as a note is read, from the type of its file: packages do not say it, and
+ * without it the source opens as an empty note, its file out of reach.
+ */
+const OFFICE_SUPPORT: ReadonlyMap<string | undefined, SourceSupport> = new Map([
+  ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'deck'],
+  ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'document'],
+])
 
 /**
  * Package-local references (`s0`, `f0`…) replace ids: an import always mints fresh ones.
@@ -315,6 +323,7 @@ export function importCourse(
   const pkg = readCoursePackage(bytes)
   const order = checkTree(pkg)
   const fileId = (id: string): string => stored.get(id) ?? id
+  const mimes = new Map(pkg.media.map((m) => [m.id, m.mime]))
   const remap = (md: string): string =>
     stored.size === 0
       ? md
@@ -353,6 +362,7 @@ export function importCourse(
     const fiches = new Map<string, Id>()
     for (const s of pkg.sources) {
       const blobId = s.blob === undefined ? undefined : fileId(s.blob)
+      const support = s.kind === 'note' && s.blob !== undefined ? OFFICE_SUPPORT.get(mimes.get(s.blob)) : undefined
       const rotation = s.rotation === 90 || s.rotation === 180 || s.rotation === 270 ? s.rotation : undefined
       const id = w.sources.create({
         courseId,
@@ -360,6 +370,8 @@ export function importCourse(
         title: s.title,
         ...placed(s.sectionRef),
         ...(blobId === undefined ? {} : { blobId }),
+        // Named as `cursus-blob:` too, as an import of the file does, so sync sends it before the source.
+        ...(blobId === undefined || support === undefined ? {} : { support, blobIds: [photoRef(blobId)] }),
         // A photo names its file as `cursus-blob:` so sync never sends it before the file.
         ...(blobId !== undefined && s.kind === 'image' ? { photo: photoRef(blobId) } : {}),
         caption: s.caption,

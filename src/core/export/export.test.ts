@@ -116,6 +116,32 @@ describe('course package', () => {
     expect(w.cards.list({ courseId: course }).length).toBe(1)
   })
 
+  test('a slide deck and a Word document are still read as such after a round trip; plain notes and PDFs are left as they are', () => {
+    const w = ws()
+    const course = w.courses.create({ title: 'C' })
+    const office = 'application/vnd.openxmlformats-officedocument'
+    const files = [
+      { id: 'a'.repeat(64), mime: `${office}.presentationml.presentation`, bytes: new Uint8Array([1]) },
+      { id: 'b'.repeat(64), mime: `${office}.wordprocessingml.document`, bytes: new Uint8Array([2]) },
+      { id: 'c'.repeat(64), mime: 'application/pdf', bytes: new Uint8Array([3]) },
+    ]
+    const [slides = '', doc = '', pdf = ''] = files.map((f) => f.id)
+    w.sources.create({ courseId: course, kind: 'note', support: 'deck', title: 'Slides', blobId: slides })
+    w.sources.create({ courseId: course, kind: 'note', support: 'document', title: 'Doc', blobId: doc })
+    w.sources.create({ courseId: course, kind: 'pdf', title: 'Scan', blobId: pdf })
+    w.sources.create({ courseId: course, kind: 'note', title: 'Plain' })
+    const other = ws(9)
+    const id = importCourse(other, exportCourse(w, course, files))
+    const byTitle = new Map(other.sources.list({ courseId: id }).map((s) => [s.title, s]))
+    const read = ['Slides', 'Doc', 'Scan', 'Plain'].map((title) => byTitle.get(title))
+    expect(read.map((s) => [s?.title, s?.kind, s?.support, s?.blobId, s?.blobIds])).toEqual([
+      ['Slides', 'note', 'deck', slides, [`cursus-blob:${slides}`]],
+      ['Doc', 'note', 'document', doc, [`cursus-blob:${doc}`]],
+      ['Scan', 'pdf', undefined, pdf, undefined],
+      ['Plain', 'note', undefined, undefined, undefined],
+    ])
+  })
+
   test('errors: unknown course, garbage, wrong format', () => {
     const w = ws()
     expect(() => exportCourse(w, 'nope')).toThrow(CoursePackageError)
