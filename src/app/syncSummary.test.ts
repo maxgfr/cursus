@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { EngineStatus } from '../core/sync/status'
+import { computeStatus, type EngineStatus } from '../core/sync/status'
 import { summarize } from './syncSummary.ts'
 
 const protectedOnOne: EngineStatus = {
@@ -28,5 +28,17 @@ describe('summarize', () => {
 
   test('offline with a newer local change says offline, not protected', () => {
     expect(summarize(protectedOnOne, saved, false, null, true)).toEqual({ kind: 'offline' })
+  })
+
+  test('a library split over two backups, complete in neither, is not protected yet', () => {
+    const half = (id: string, key: string) => ({
+      runtime: { id, label: id, state: 'ok' as const, incoming: 0, corrupt: 0 },
+      confirmed: new Set([key]),
+    })
+    const i = { now: 0, local: new Set(['a', 'b']), seen: {}, unsealed: 0, needsUpgrade: 0 }
+    const split = computeStatus({ ...i, dests: [half('d1', 'a'), half('d2', 'b')] })
+    expect(summarize(split, saved, true, null, false)).toEqual({ kind: 'syncing' })
+    const whole = computeStatus({ ...i, dests: [half('d1', 'a'), { ...half('d2', 'b'), confirmed: i.local }] })
+    expect(summarize(whole, saved, true, null, false)).toEqual({ kind: 'protected', count: 1 })
   })
 })

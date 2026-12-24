@@ -26,6 +26,8 @@ export function summarize(
   )
     return { kind: 'attention' }
   if (!online) return { kind: 'offline' }
-  if (status.safe && !stale && save.unsaved === 0) return { kind: 'protected', count: status.protectedOn }
+  // Everything confirmed somewhere, but split over several backups: none of them holds the library yet.
+  if (status.safe && status.protectedOn > 0 && !stale && save.unsaved === 0)
+    return { kind: 'protected', count: status.protectedOn }
   return { kind: 'syncing' }
 }
