@@ -1,6 +1,6 @@
 import type { Id } from '../../core/contracts/workspace'
 import type { ModelWorkspace } from '../../core/model/workspace'
-import { type TrashedSection, trashedSections } from './sections.ts'
+import { purgeSection, type TrashedSection, trashedSections } from './sections.ts'
 
 export type TrashKind = 'courses' | 'sources' | 'fiches' | 'cards' | 'sections'
 
@@ -38,3 +38,13 @@ export function trashItems(w: ModelWorkspace, emptyCard: string): TrashItem[] {
 
 /** What "delete forever" and "empty the trash" may remove: a study sheet can only be brought back from here. */
 export const purgeable = (i: TrashItem): boolean => i.kind !== 'fiches'
+
+/** Deletes the confirmed items forever, except those restored since they were listed (on another device, then synced). */
+export function purgeItems(ws: ModelWorkspace, list: readonly TrashItem[]): void {
+  ws.batch(() => {
+    for (const i of list) {
+      if (i.section) purgeSection(ws, i.section)
+      else if (ws[i.kind].get(i.id)?.deletedAt !== undefined) ws[i.kind].purge(i.id)
+    }
+  })
+}

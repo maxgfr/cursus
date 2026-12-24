@@ -10,8 +10,8 @@ import { ListGroup, ListRow } from '../../ui/components/List.tsx'
 import { Sheet } from '../../ui/components/Sheet.tsx'
 import { useGuard } from '../../ui/PasswordGate.tsx'
 import { Screen } from '../../ui/shell/Screen.tsx'
-import { purgeable, type TrashItem as Item, type TrashKind as Kind, trashItems } from './items.ts'
-import { purgeSection, type SectionContents } from './sections.ts'
+import { type TrashItem as Item, type TrashKind as Kind, purgeable, purgeItems, trashItems } from './items.ts'
+import type { SectionContents } from './sections.ts'
 import styles from './Trash.module.css'
 
 const ICON = {
@@ -36,12 +36,7 @@ export default function Trash() {
 
   const restore = (i: Item) => ws[i.kind].restore(i.id)
   const purge = (list: Item[]) => {
-    ws.batch(() => {
-      for (const i of list) {
-        if (i.section) purgeSection(ws, i.section)
-        else ws[i.kind].purge(i.id)
-      }
-    })
+    purgeItems(ws, list)
     setPurging(null)
   }
   const kindLabel = (k: Kind) =>

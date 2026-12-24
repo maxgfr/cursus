@@ -56,11 +56,20 @@ export function trashedSections(ws: ModelWorkspace): TrashedSection[] {
   return out.sort((a, b) => b.deletedAt - a.deletedAt)
 }
 
-/** Deletes a trashed subset forever with everything still filed in it, in one batch. */
+/**
+ * Deletes a trashed subset forever with everything still filed in it, in one batch. `t` is what was confirmed: what
+ * left the subset or the trash since (restored or moved on another device, then synced) is kept.
+ */
 export function purgeSection(ws: ModelWorkspace, t: TrashedSection): void {
+  const now = trashedSections(ws).find((s) => s.id === t.id)
+  if (now === undefined) return
   ws.batch(() => {
-    for (const kind of ITEMS) for (const id of t.inside[kind]) ws[kind].purge(id)
-    for (const id of t.inside.sections) ws.sections.purge(id)
+    for (const kind of ITEMS) {
+      const still = new Set(now.inside[kind])
+      for (const id of t.inside[kind]) if (still.has(id)) ws[kind].purge(id)
+    }
+    const still = new Set(now.inside.sections)
+    for (const id of t.inside.sections) if (still.has(id)) ws.sections.purge(id)
     ws.sections.purge(t.id)
   })
 }
