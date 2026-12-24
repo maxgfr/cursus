@@ -1,8 +1,7 @@
-import { BookOpen, FileText, FolderTree, Layers, Trash2 } from 'lucide-react'
+import { BookOpen, FileText, FolderTree, Layers, NotebookText, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { paths } from '../../app/routes.ts'
 import { useWorkspace, useWorkspaceData } from '../../app/workspaceContext.tsx'
-import type { Id } from '../../core/contracts/workspace'
 import { formatRelative } from '../../i18n/format.ts'
 import { useLocale, useT } from '../../i18n/react.tsx'
 import { Button } from '../../ui/components/Button.tsx'
@@ -11,21 +10,17 @@ import { ListGroup, ListRow } from '../../ui/components/List.tsx'
 import { Sheet } from '../../ui/components/Sheet.tsx'
 import { useGuard } from '../../ui/PasswordGate.tsx'
 import { Screen } from '../../ui/shell/Screen.tsx'
-import { purgeSection, type SectionContents, type TrashedSection, trashedSections } from './sections.ts'
+import { purgeable, type TrashItem as Item, type TrashKind as Kind, trashItems } from './items.ts'
+import { purgeSection, type SectionContents } from './sections.ts'
 import styles from './Trash.module.css'
 
-type Kind = 'courses' | 'sources' | 'cards' | 'sections'
-
-interface Item {
-  kind: Kind
-  id: Id
-  title: string
-  deletedAt: number
-  /** For a subset: what it holds, which restore brings back and "delete forever" removes with it. */
-  section?: TrashedSection
-}
-
-const ICON = { courses: BookOpen, sources: FileText, cards: Layers, sections: FolderTree } as const
+const ICON = {
+  courses: BookOpen,
+  sources: FileText,
+  fiches: NotebookText,
+  cards: Layers,
+  sections: FolderTree,
+} as const
 
 export default function Trash() {
   const t = useT()
@@ -34,22 +29,10 @@ export default function Trash() {
   const { guard, sheet: guardSheet } = useGuard()
   // The items awaiting a "delete forever" confirmation; null when none is open.
   const [purging, setPurging] = useState<Item[] | null>(null)
-  const items = useWorkspaceData(['courses', 'sections', 'sources', 'cards', 'fiches'], (w): Item[] => {
-    const out: Item[] = [
-      ...w.courses.list({ trashed: true }).map((c) => ({ kind: 'courses' as const, id: c.id, title: c.title, at: c })),
-      ...w.sources.list({ trashed: true }).map((s) => ({ kind: 'sources' as const, id: s.id, title: s.title, at: s })),
-      ...w.cards.list({ trashed: true }).map((c) => ({
-        kind: 'cards' as const,
-        id: c.id,
-        title: w.text({ id: c.id, field: 'front' }).toString().split('\n')[0] || t('course.emptyCard'),
-        at: c,
-      })),
-    ].map(({ at, ...rest }) => ({ ...rest, deletedAt: at.deletedAt ?? at.updatedAt }))
-    for (const s of trashedSections(w)) {
-      out.push({ kind: 'sections', id: s.id, title: s.path, deletedAt: s.deletedAt, section: s })
-    }
-    return out.sort((a, b) => b.deletedAt - a.deletedAt)
-  })
+  const items = useWorkspaceData(['courses', 'sections', 'sources', 'cards', 'fiches'], (w) =>
+    trashItems(w, t('course.emptyCard')),
+  )
+  const removable = items.filter(purgeable)
 
   const restore = (i: Item) => ws[i.kind].restore(i.id)
   const purge = (list: Item[]) => {
@@ -66,9 +49,11 @@ export default function Trash() {
       ? t('common.courseTitle')
       : k === 'sources'
         ? t('common.sourceTitle')
-        : k === 'sections'
-          ? t('common.sectionTitle')
-          : t('common.cardTitle')
+        : k === 'fiches'
+          ? t('ai.fiche')
+          : k === 'sections'
+            ? t('common.sectionTitle')
+            : t('common.cardTitle')
   const contents = (c: SectionContents): string => {
     const parts = [
       c.sections > 0 ? t('course.sectionCount', { count: c.sections }) : '',
@@ -120,25 +105,33 @@ export default function Trash() {
                       >
                         {t('course.restore')}
                       </Button>
-                      <Button
-                        variant="plain"
-                        className={styles.purge}
-                        onClick={() => setPurging([i])}
-                        aria-label={t('course.purgeItem', { name: i.title })}
-                      >
-                        {t('course.purge')}
-                      </Button>
+                      {purgeable(i) && (
+                        <Button
+                          variant="plain"
+                          className={styles.purge}
+                          onClick={() => setPurging([i])}
+                          aria-label={t('course.purgeItem', { name: i.title })}
+                        >
+                          {t('course.purge')}
+                        </Button>
+                      )}
                     </span>
                   }
                 />
               )
             })}
           </ListGroup>
-          <div>
-            <Button variant="danger" icon={<Trash2 size={18} aria-hidden="true" />} onClick={() => setPurging(items)}>
-              {t('course.emptyTrash')}
-            </Button>
-          </div>
+          {removable.length > 0 && (
+            <div>
+              <Button
+                variant="danger"
+                icon={<Trash2 size={18} aria-hidden="true" />}
+                onClick={() => setPurging(removable)}
+              >
+                {t('course.emptyTrash')}
+              </Button>
+            </div>
+          )}
         </>
       )}
       <Sheet open={purging !== null} title={t('course.purgeTitle')} onClose={() => setPurging(null)}>
