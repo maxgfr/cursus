@@ -82,11 +82,14 @@ export function renderMarkdownInline(source: string, options: RenderOptions = {}
 function sanitize(html: string, options: RenderOptions): string {
   const purify = DOMPurify(window)
   const resolve = options.resolveBlob
+  const parsed = document.createElement('i').style
   purify.addHook('afterSanitizeAttributes', (node) => {
     // A code block scrolls sideways when its lines are long: it takes the focus, so a keyboard can scroll it too.
     if (node.nodeName === 'PRE') node.setAttribute('tabindex', '0')
     // Content stays in its place: positioned, it could cover the app. KaTeX positions through its classes only.
-    if (node instanceof HTMLElement || node instanceof SVGElement) node.style.removeProperty('position')
+    // Read from the attribute: `node.style` is a field of that name in a form, and MathML has a class of its own.
+    parsed.cssText = node.getAttribute('style') ?? ''
+    if (parsed.removeProperty('position')) node.setAttribute('style', parsed.cssText)
     for (const attr of URI_ATTRS) {
       const value = node.getAttribute(attr)
       if (value === null || !value.trim().toLowerCase().startsWith(BLOB_SCHEME)) continue
