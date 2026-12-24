@@ -1159,6 +1159,38 @@ describe('verify', () => {
     expect(await keysOf(w.remote(), 'seg/')).toContain(seg)
   })
 
+  test('a pass cut after a damaged object was found still reports it once resumed', async () => {
+    const w = world()
+    const a = await device(1, w.clock)
+    const id = a.engine.addDest({ remote: w.remote() })
+    for (let i = 0; i < 3; i++) {
+      a.ws.courses.create({ title: `c${i}` })
+      await a.commit()
+    }
+    await a.engine.round(id)
+    // Damaged from the start: this device never got a good copy of the first object.
+    w.bucket.corrupt(`d1/${(await keysOf(w.remote(), 'seg/'))[0]}`)
+    let cutAt = Number.POSITIVE_INFINITY
+    const inner = w.remote()
+    const remote: RemoteStore = {
+      id: inner.id,
+      list: (p, o) => inner.list(p, o),
+      put: (k, b) => inner.put(k, b),
+      get: async (e) => {
+        if (--cutAt === 0) throw new RemoteError('network', 'cut')
+        return inner.get(e)
+      },
+    }
+    const b = await device(2, w.clock)
+    b.engine.addDest({ remote, id })
+    await b.engine.round(id)
+    // The round reads the damaged object again, then the pass reads it, and is cut at the next one.
+    cutAt = 3
+    await expect(b.engine.verify(id)).rejects.toThrow('cut')
+    expect(await b.engine.verify(id)).toEqual({ missing: 0, corrupt: 1, repaired: 0 })
+    expect(await b.engine.verify(id)).toEqual({ missing: 0, corrupt: 1, repaired: 0 })
+  })
+
   test('sealed object with an unknown key cannot be judged: needs-passphrase', async () => {
     const w = world()
     const a = await device(1, w.clock, { sealer: fakeSealer })

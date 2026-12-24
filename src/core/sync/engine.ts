@@ -1066,11 +1066,15 @@ function build(o: SyncEngineOptions): { engine: SyncEngineImpl; drillRound(id: s
           const keys = [...listing.entries.keys()].filter(isData).sort()
           const toRepair = new Set<Key>()
           let noKey = false
+          let damaged = false
           const pass = await verifyPass({
             keys,
             cursor: m.verifyCursor,
             onProgress,
             saveCursor: async (k) => {
+              // An object found damaged, or not judged, is checked again by a pass resumed after this one was cut:
+              // its report would say nothing of it otherwise.
+              if (k !== undefined && (damaged || noKey)) return
               if (k === undefined) delete m.verifyCursor
               else m.verifyCursor = k
               await saveMeta(m)
@@ -1100,6 +1104,7 @@ function build(o: SyncEngineOptions): { engine: SyncEngineImpl; drillRound(id: s
                   return 'repaired'
                 }
               }
+              damaged = true
               return 'corrupt'
             },
           })
