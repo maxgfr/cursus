@@ -164,43 +164,56 @@ const isConversation = (c: unknown): c is Conversation =>
   Array.isArray((c as Conversation).messages) &&
   (c as Conversation).messages.every(isMessage)
 
-/** Stored conversations, newest first; anything unreadable is left out. */
-export async function listConversations(store: LocalStore, courseId?: string): Promise<Conversation[]> {
-  const raw = await store.read(['kv'], (tx) => tx.get<unknown>('kv', chatKey(courseId)))
+const stored = (raw: unknown): Conversation[] => {
   const chats = (raw as Stored | undefined)?.chats
   if (!Array.isArray(chats)) return []
   return chats.filter(isConversation).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-async function write(store: LocalStore, courseId: string | undefined, chats: Conversation[]): Promise<Conversation[]> {
-  const kept = [...chats].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CONVERSATIONS)
-  if (kept.length === 0) await store.commit([{ delete: 'kv', key: chatKey(courseId) }])
-  else await store.commit([{ put: 'kv', key: chatKey(courseId), value: { v: 1, chats: kept } satisfies Stored }])
+/** Stored conversations, newest first; anything unreadable is left out. */
+export async function listConversations(store: LocalStore, courseId?: string): Promise<Conversation[]> {
+  return stored(await store.read(['kv'], (tx) => tx.get<unknown>('kv', chatKey(courseId))))
+}
+
+/** Changes the stored list in one transaction: what another tab, or an import, saved just before is never undone. */
+async function change(
+  store: LocalStore,
+  courseId: string | undefined,
+  next: (chats: Conversation[]) => Conversation[],
+): Promise<Conversation[]> {
+  const key = chatKey(courseId)
+  let kept: Conversation[] = []
+  await store.update(['kv'], async (tx) => {
+    kept = next(stored(await tx.get<unknown>('kv', key)))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_CONVERSATIONS)
+    return kept.length === 0
+      ? [{ delete: 'kv', key }]
+      : [{ put: 'kv', key, value: { v: 1, chats: kept } satisfies Stored }]
+  })
   return kept
 }
 
 /** Adds or replaces a conversation (titled after its first question); returns the list as stored. */
-export async function saveConversation(
+export function saveConversation(
   store: LocalStore,
   courseId: string | undefined,
   chat: Omit<Conversation, 'title'>,
 ): Promise<Conversation[]> {
-  const others = (await listConversations(store, courseId)).filter((c) => c.id !== chat.id)
-  return write(store, courseId, [{ ...chat, title: titleOf(chat.messages) }, ...others])
+  return change(store, courseId, (chats) => [
+    { ...chat, title: titleOf(chat.messages) },
+    ...chats.filter((c) => c.id !== chat.id),
+  ])
 }
 
-export async function deleteConversation(
+export function deleteConversation(
   store: LocalStore,
   courseId: string | undefined,
   id: string,
 ): Promise<Conversation[]> {
-  return write(
-    store,
-    courseId,
-    (await listConversations(store, courseId)).filter((c) => c.id !== id),
-  )
+  return change(store, courseId, (chats) => chats.filter((c) => c.id !== id))
 }
 
 export async function clearConversations(store: LocalStore, courseId: string | undefined): Promise<void> {
-  await write(store, courseId, [])
+  await change(store, courseId, () => [])
 }

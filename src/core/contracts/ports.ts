@@ -28,4 +28,6 @@ export interface LocalStore {
   // IDB + mémoire, même suite de contrat
   read<T>(stores: StoreName[], fn: (tx: ReadTx) => Promise<T>): Promise<T> // uniquement des requêtes IDB dans fn
   commit(ops: WriteOp[]): Promise<void>
+  /** Reads, then writes what `fn` returns, in one transaction: nothing changes in between. Only store reads in `fn`. */
+  update(stores: StoreName[], fn: (tx: ReadTx) => Promise<WriteOp[]>): Promise<void>
 } // 1 transaction 'strict', tout ou rien

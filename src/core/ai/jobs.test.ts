@@ -775,6 +775,7 @@ describe('auto-question jobs', () => {
     let refuse = false
     const store: LocalStore = {
       read: (stores, fn) => broken.store.read(stores, fn),
+      update: (stores, fn) => broken.store.update(stores, fn),
       commit: async (ops) => {
         if (refuse) throw new Error('quota exceeded')
         return broken.store.commit(ops)

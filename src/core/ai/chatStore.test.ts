@@ -225,3 +225,10 @@ describe('chat store', () => {
     expect((await listConversations(store, 'c')).map((c) => c.id)).toEqual(['ok'])
   })
 })
+
+test('two tabs saving at the same time keep both conversations', async () => {
+  const store = memoryStore()
+  const chat = (id: string, updatedAt: number) => ({ id, updatedAt, messages: [{ role: 'user' as const, text: id }] })
+  await Promise.all([saveConversation(store, 'c', chat('a', 1)), saveConversation(store, 'c', chat('b', 2))])
+  expect((await listConversations(store, 'c')).map((c) => c.id)).toEqual(['b', 'a'])
+})

@@ -79,6 +79,15 @@ export function memoryStore(): LocalStore & { size(store: StoreName): number } {
       }
       tables = draft
     },
+    async update(stores: StoreName[], fn: (tx: ReadTx) => Promise<WriteOp[]>): Promise<void> {
+      for (const s of stores) table(tables, s)
+      // A commit that lands while `fn` reads makes it read again, as if it had waited for its turn.
+      for (;;) {
+        const before = tables
+        const ops = await fn(tx)
+        if (tables === before) return this.commit(ops)
+      }
+    },
     size: (store) => table(tables, store).rows.size,
   }
 }

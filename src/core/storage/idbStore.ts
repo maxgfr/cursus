@@ -1,4 +1,4 @@
-import { type IDBPDatabase, openDB } from 'idb'
+import { type IDBPDatabase, type IDBPTransaction, openDB } from 'idb'
 import type { IdbKey, LocalStore, ReadTx, StoreName, WriteOp } from '../contracts/ports'
 
 export const DB_NAME = 'cursus-v1'
@@ -54,6 +54,36 @@ function keyRange(range?: { lower?: IdbKey; upper?: IdbKey }): IDBKeyRange | und
   if (lower !== undefined) return IDBKeyRange.lowerBound(lower)
   if (upper !== undefined) return IDBKeyRange.upperBound(upper)
   return undefined
+}
+
+const readTx = <M extends IDBTransactionMode>(t: IDBPTransaction<unknown, string[], M>): ReadTx => ({
+  get: async <V>(s: StoreName, k: IdbKey) => (await t.objectStore(s).get(k)) as V | undefined,
+  getAll: async <V>(s: StoreName, r?: { lower?: IdbKey; upper?: IdbKey }) =>
+    (await t.objectStore(s).getAll(keyRange(r))) as V[],
+  getAllKeys: async (s, r) => (await t.objectStore(s).getAllKeys(keyRange(r))) as IdbKey[],
+  count: (s) => t.objectStore(s).count(),
+})
+
+/** Sends the writes and waits for the transaction: any failing request aborts the whole of it, all or nothing. */
+async function write(t: IDBPTransaction<unknown, string[], 'readwrite'>, ops: readonly WriteOp[]): Promise<void> {
+  const reqs: Promise<unknown>[] = []
+  try {
+    for (const op of ops) {
+      if ('put' in op) reqs.push(t.objectStore(op.put).put(op.value, op.key))
+      else if ('add' in op) reqs.push(t.objectStore(op.add).add(op.value, op.key))
+      else if ('delete' in op) reqs.push(t.objectStore(op.delete).delete(op.key))
+      else reqs.push(t.objectStore(op.deleteRange).delete(IDBKeyRange.upperBound(op.upTo)))
+    }
+  } catch (e) {
+    // A value that cannot be stored throws at once and fails no request: without this, the writes before it would stay.
+    const settled = Promise.allSettled([...reqs, t.done])
+    t.abort()
+    await settled
+    throw e
+  }
+  const results = await Promise.allSettled([...reqs, t.done])
+  const failed = results.find((r) => r.status === 'rejected')
+  if (failed && failed.status === 'rejected') throw failed.reason
 }
 
 export interface IdbStoreOptions {
@@ -132,14 +162,7 @@ export function idbStore(o: IdbStoreOptions = {}): IdbStore {
     read<T>(stores: StoreName[], fn: (tx: ReadTx) => Promise<T>): Promise<T> {
       return withDb(async (db) => {
         const t = db.transaction(stores, 'readonly')
-        const rtx: ReadTx = {
-          get: async <V>(s: StoreName, k: IdbKey) => (await t.objectStore(s).get(k)) as V | undefined,
-          getAll: async <V>(s: StoreName, r?: { lower?: IdbKey; upper?: IdbKey }) =>
-            (await t.objectStore(s).getAll(keyRange(r))) as V[],
-          getAllKeys: async (s, r) => (await t.objectStore(s).getAllKeys(keyRange(r))) as IdbKey[],
-          count: (s) => t.objectStore(s).count(),
-        }
-        const out = await fn(rtx)
+        const out = await fn(readTx(t))
         await t.done
         return out
       })
@@ -152,17 +175,22 @@ export function idbStore(o: IdbStoreOptions = {}): IdbStore {
         for (const op of ops)
           names.add('put' in op ? op.put : 'add' in op ? op.add : 'delete' in op ? op.delete : op.deleteRange)
         const t = db.transaction([...names], 'readwrite', { durability: 'strict' })
-        const reqs: Promise<unknown>[] = []
-        for (const op of ops) {
-          if ('put' in op) reqs.push(t.objectStore(op.put).put(op.value, op.key))
-          else if ('add' in op) reqs.push(t.objectStore(op.add).add(op.value, op.key))
-          else if ('delete' in op) reqs.push(t.objectStore(op.delete).delete(op.key))
-          else reqs.push(t.objectStore(op.deleteRange).delete(IDBKeyRange.upperBound(op.upTo)))
+        await write(t, ops)
+      })
+    },
+    update(stores: StoreName[], fn: (tx: ReadTx) => Promise<WriteOp[]>): Promise<void> {
+      if (disposed) return Promise.reject(new StoreDisposedError())
+      return withDb(async (db) => {
+        const t = db.transaction(stores, 'readwrite', { durability: 'strict' })
+        let ops: WriteOp[]
+        try {
+          ops = await fn(readTx(t))
+        } catch (e) {
+          t.done.catch(() => undefined)
+          t.abort()
+          throw e
         }
-        // Any failing request aborts the whole transaction: all or nothing.
-        const results = await Promise.allSettled([...reqs, t.done])
-        const failed = results.find((r) => r.status === 'rejected')
-        if (failed && failed.status === 'rejected') throw failed.reason
+        await write(t, ops)
       })
     },
     close() {

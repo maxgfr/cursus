@@ -229,6 +229,11 @@ export class SimDevice {
           this.alive(gen)
           return base.read(stores, fn)
         }),
+      update: (stores, fn) =>
+        enqueue(async () => {
+          this.alive(gen)
+          return base.update(stores, fn)
+        }),
       commit: (ops) =>
         enqueue(async () => {
           this.alive(gen)

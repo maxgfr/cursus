@@ -40,6 +40,7 @@ function hooked(
   h: { beforeCommit?: (ops: Parameters<LocalStore['commit']>[0]) => Promise<void>; onRead?: () => void },
 ): LocalStore {
   return {
+    update: (stores, fn) => inner.update(stores, fn),
     read: (stores, fn) => {
       h.onRead?.()
       return inner.read(stores, fn)
@@ -199,6 +200,7 @@ describe('load', () => {
         return out
       },
       commit: (ops) => base.commit(ops),
+      update: (stores, fn) => base.update(stores, fn),
     }
     const b = setup({ store: racy, locks }).log
     const d = rebuild((await b.load()).updates)

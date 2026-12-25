@@ -78,6 +78,19 @@ export function localStoreContract(label: string, make: () => Promise<LocalStore
       expect(await s.read(['kv'], (tx) => tx.get('kv', 'dup'))).toBe(1)
     })
 
+    test('a value that cannot be stored cancels the writes before it too', async () => {
+      const s = await make()
+      const ops = [
+        { put: 'kv' as const, key: 'before', value: 1 },
+        { put: 'kv' as const, key: 'bad', value: () => 1 },
+      ]
+      await expect(s.commit(ops)).rejects.toMatchObject({ name: 'DataCloneError' })
+      await expect(s.update(['kv'], async () => ops)).rejects.toMatchObject({ name: 'DataCloneError' })
+      expect(await s.read(['kv'], (tx) => tx.count('kv'))).toBe(0)
+      await s.commit([{ put: 'kv', key: 'after', value: 1 }])
+      expect(await s.read(['kv'], (tx) => tx.count('kv'))).toBe(1)
+    })
+
     test('read spanning several stores sees a consistent view', async () => {
       const s = await make()
       await s.commit([
@@ -89,6 +102,27 @@ export function localStoreContract(label: string, make: () => Promise<LocalStore
         n: await tx.count('pending'),
       }))
       expect(out).toEqual({ seq: 7, n: 1 })
+    })
+
+    test('update reads and writes in one go: updates at the same time all count', async () => {
+      const s = await make()
+      const add = () =>
+        s.update(['kv'], async (tx) => [{ put: 'kv', key: 'n', value: ((await tx.get<number>('kv', 'n')) ?? 0) + 1 }])
+      await Promise.all([add(), add(), s.commit([{ put: 'kv', key: 'other', value: 1 }]), add()])
+      expect(await s.read(['kv'], (tx) => tx.get<number>('kv', 'n'))).toBe(3)
+    })
+
+    test('an update that throws, or whose writes fail, changes nothing', async () => {
+      const s = await make()
+      await s.commit([{ put: 'kv', key: 'dup', value: 1 }])
+      await expect(s.update(['kv'], () => Promise.reject(new Error('no')))).rejects.toThrow('no')
+      await expect(
+        s.update(['kv'], async () => [
+          { put: 'kv', key: 'other', value: 2 },
+          { add: 'kv', key: 'dup', value: 4 },
+        ]),
+      ).rejects.toBeDefined()
+      expect(await s.read(['kv'], (tx) => tx.getAll('kv'))).toEqual([1])
     })
 
     test('empty commit is a no-op', async () => {
