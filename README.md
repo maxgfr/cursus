@@ -216,3 +216,7 @@ Live tests are not part of the gates and leave their test objects in place (noth
 
 The S3 bucket must already exist. The Drive refresh token must come from an OAuth client with the
 `drive.file` scope. Live runs create real objects and, for the AI test, a small billed request.
+
+## License
+
+[MIT](LICENSE)
