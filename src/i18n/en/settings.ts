@@ -107,6 +107,20 @@ export const settings = {
   backupImport: 'Import a backup file (.cursus)',
   folderImport: 'Import a backup folder',
   importMerges: 'Imports merge into this library; nothing here is replaced or deleted.',
+  deviceExport: 'Also take what only this device keeps',
+  deviceExportHint:
+    'AI conversations, API keys, connected backups and drafts, encrypted with a password. Needed to change device, or the address you open Cursus at, without losing them.',
+  devicePassword: 'Password of the backup file',
+  devicePasswordHint:
+    'You will type it when you import the file. We can’t recover it; without it, the library still imports.',
+  deviceImportTitle: 'This file holds more than the library',
+  deviceImportBody:
+    'It also carries the AI conversations, API keys and connected backups of the device it comes from. Type the file’s password to add them here.',
+  deviceRestore: 'Restore them',
+  deviceSkip: 'Leave them out',
+  deviceRestored: 'Restored on this device: conversations {chats}, API keys {keys}, connected backups {destinations}.',
+  deviceLaunched:
+    'The file also carries conversations, API keys and connected backups: import it from Settings › {name} to add them.',
   importDone: {
     one: '{count} new item merged into this library.',
     other: '{count} new items merged into this library.',

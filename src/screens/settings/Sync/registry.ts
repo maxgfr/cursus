@@ -20,6 +20,7 @@ export {
   listRecords,
   passwordSeals,
   restoreDestinations,
+  restoreDevice,
   saveDraft,
   saveRecord,
   sealable,
@@ -29,4 +30,5 @@ export {
   takeCallback,
   takeDraft,
   vault,
+  workerArgon2id,
 } from '../../../app/destinations.ts'

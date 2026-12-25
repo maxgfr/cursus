@@ -13,16 +13,17 @@ export interface Secrets {
 
 const PREFIX = 'cursus-'
 
-function keyOf(name: string): string {
+/** The key a secret is stored under in `secrets`, for a write that must land together with others. */
+export function secretKey(name: string): string {
   if (name.length === 0) throw new RangeError('Secret name must not be empty')
   return PREFIX + name
 }
 
 export function secretsVault(store: LocalStore): Secrets {
   return {
-    get: <T>(name: string) => store.read(['secrets'], (tx) => tx.get<T>('secrets', keyOf(name))),
-    set: (name, value) => store.commit([{ put: 'secrets', key: keyOf(name), value }]),
-    delete: (name) => store.commit([{ delete: 'secrets', key: keyOf(name) }]),
+    get: <T>(name: string) => store.read(['secrets'], (tx) => tx.get<T>('secrets', secretKey(name))),
+    set: (name, value) => store.commit([{ put: 'secrets', key: secretKey(name), value }]),
+    delete: (name) => store.commit([{ delete: 'secrets', key: secretKey(name) }]),
     async names() {
       const keys = await store.read(['secrets'], (tx) => tx.getAllKeys('secrets'))
       return keys

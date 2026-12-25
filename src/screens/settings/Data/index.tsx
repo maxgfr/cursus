@@ -4,6 +4,7 @@ import { paths } from '../../../app/routes.ts'
 import { useWorkspaceData } from '../../../app/workspaceContext.tsx'
 import { formatNumber } from '../../../i18n/format.ts'
 import { useLocale, useT } from '../../../i18n/react.tsx'
+import { aiSettingsChanged } from '../../../ui/ai/ready.ts'
 import { Button } from '../../../ui/components/Button.tsx'
 import { ListGroup, ListRow } from '../../../ui/components/List.tsx'
 import { Screen } from '../../../ui/shell/Screen.tsx'
@@ -11,10 +12,12 @@ import { PhotoDeviceSetting } from '../../Photos/DeviceSetting.tsx'
 import { loadFile } from '../../Photos/files.ts'
 import { noteError } from '../Diagnostic/recent.ts'
 import { useAction, useDestinations, useWorkspaceConfirm } from '../Sync/hooks.tsx'
-import { absorb, download, fileStamp } from '../Sync/registry.ts'
+import { absorb, download, fileStamp, restoreDevice, syncNow } from '../Sync/registry.ts'
 import styles from '../Sync/settings.module.css'
 import { AnkiImport } from './AnkiImport.tsx'
 import { saveBackupFile } from './backupFile.ts'
+import { DeviceExportFields, useDeviceExport } from './DeviceExport.tsx'
+import { DeviceImport } from './DeviceImport.tsx'
 import { canShareFiles } from './saveFile.ts'
 
 const MB = 1024 * 1024
@@ -28,13 +31,16 @@ async function bytesOf(e: ChangeEvent<HTMLInputElement>): Promise<{ name: string
 export default function DataSettings() {
   const t = useT()
   const locale = useLocale()
-  const { rt, engine } = useDestinations()
+  const { rt, engine, scheduler } = useDestinations()
   const confirmSheet = useWorkspaceConfirm()
   const { busy, error, run } = useAction()
   const [persist, setPersist] = useState<boolean | null>(null)
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [partial, setPartial] = useState<string | null>(null)
+  const device = useDeviceExport()
+  /** The encrypted device part of the file just imported, until its password is typed or it is left out. */
+  const [carried, setCarried] = useState<Uint8Array | null>(null)
   const courses = useWorkspaceData(['courses'], (w) => w.courses.list())
   // Where the share sheet takes files (iPhone, iPad), the backup goes there: « Save to Files ».
   const [shareable, setShareable] = useState(false)
@@ -71,9 +77,11 @@ export default function DataSettings() {
   /** Exports the library as a file: downloaded, or handed to the share sheet (« Save to Files » on iPhone). */
   const backup = (share = false) =>
     run(share ? 'share' : 'backup', async () => {
-      if (!engine) return
-      const saved = await saveBackupFile(rt, engine, share)
+      const password = device.take()
+      if (!engine || password === null) return
+      const saved = await saveBackupFile(rt, engine, share, password)
       if (saved === null) return
+      device.setOn(false)
       // Complete only when nothing the library refers to was left out.
       if (saved.missingFiles === 0) done(t('settings.backupDone'))
       else {
@@ -96,10 +104,40 @@ export default function DataSettings() {
     run('restore', async () => {
       const file = await bytesOf(e)
       if (!file || !engine) return
-      const { zipStore } = await import('../../../core/sync/providers/zip')
-      const r = await absorb(rt, engine, zipStore({ bytes: file.bytes, label: `import-${rt.rng.id()}` }))
-      imported(r)
+      const [{ zipStore }, { DEVICE_ENTRY }] = await Promise.all([
+        import('../../../core/sync/providers/zip'),
+        import('../../../core/storage/deviceState'),
+      ])
+      const zip = zipStore({ bytes: file.bytes, label: `import-${rt.rng.id()}` })
+      setCarried(null)
+      imported(await absorb(rt, engine, zip))
+      setCarried(await zip.get({ key: DEVICE_ENTRY, size: 0, handle: DEVICE_ENTRY }))
     })
+
+  /** Restores the device part of the file; a wrong password leaves the question open. */
+  const openCarried = async (password: string): Promise<boolean> => {
+    let opened = true
+    await run('device', async () => {
+      if (!engine || !carried) return
+      const r = await restoreDevice(rt, engine, carried, password)
+      if (r === null) {
+        opened = false
+        return
+      }
+      setCarried(null)
+      aiSettingsChanged()
+      // Beside the warning of an incomplete library import, never instead of it.
+      setMessage(
+        t('settings.deviceRestored', {
+          chats: r.chats,
+          keys: r.keys,
+          destinations: r.destinations.length,
+        }),
+      )
+      if (r.attached > 0 && scheduler) await syncNow(rt, engine, scheduler)
+    })
+    return opened
+  }
 
   const restoreFolder = (e: ChangeEvent<HTMLInputElement>) =>
     run('folder', async () => {
@@ -188,6 +226,7 @@ export default function DataSettings() {
             {t('settings.backupTitle')}
           </h2>
           <p className={styles.prose}>{t('settings.backupBody')}</p>
+          <DeviceExportFields state={device} />
           <div className={styles.actions}>
             {shareable && (
               <Button variant="primary" onClick={() => backup(true)} loading={busy === 'share'} disabled={!engine}>
@@ -228,6 +267,7 @@ export default function DataSettings() {
             />
           </label>
           <p className={styles.note}>{t('settings.importMerges')}</p>
+          {carried && <DeviceImport onOpen={openCarried} onSkip={() => setCarried(null)} busy={busy === 'device'} />}
         </section>
 
         {courses.length > 0 && (

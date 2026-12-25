@@ -26,7 +26,8 @@ Browser storage belongs to an origin. `maxgfr.github.io` is shared by every site
 GitHub Pages, so any of them could read or clear the storage of Cursus served from there. If you rely on
 Cursus, deploy your own fork on a domain or subdomain of your own (for example `cursus.example.com` with a
 GitHub Pages custom domain) and install the app from that address. Moving to another origin later means
-syncing the library through a destination, since local storage does not follow.
+taking everything along in one file, since local storage does not follow: see
+[docs/moving-address.md](docs/moving-address.md).
 
 ## Destinations
 
@@ -43,7 +44,7 @@ reports a library as protected only when everything is confirmed on at least one
 | iCloud (CloudKit) | [docs/setup-icloud.md](docs/setup-icloud.md) |
 | Folder on this device, including an iCloud Drive folder | Chrome or Edge on a Mac or PC; synced while the tab is open |
 | Nearby device | pairing copies destinations and keys between two devices directly ([protocol](docs/pairing-protocol.md)) |
-| Backup file | export and import under *Data*, works everywhere; on iPhone and iPad *Save backup…* opens the share sheet (*Save to Files*) |
+| Backup file | export and import under *Data*, works everywhere; on iPhone and iPad *Save backup…* opens the share sheet (*Save to Files*). It can also take what only the device keeps (AI conversations, API keys, connected backups), encrypted with a password |
 
 Each provider uses your own app or bucket credentials, kept only on the device. A destination can be
 sealed with a passphrase, either the app password or a separate one (*Settings > Security*): objects are then
@@ -79,7 +80,7 @@ citations, and never gives a card's answer before it is revealed. A photo nothin
 as a source: sent along to a model that reads images, otherwise named as not read yet, with a link to read it. A
 new conversation offers two or three suggestions for the screen (« Explain this card », « Explain this
 section », « Summarise this course »…); review keeps its own help below the card. Conversations are kept on the
-device, per course, and are not synchronised.
+device, per course, and are not synchronised; a backup file can carry them, encrypted.
 
 Every AI action answers in the chat, started from a button where it is needed (a course or section, its Cards and
 Study sheets tabs, a source, slides, a photo, a card in review, Practice) or from the chat's own actions:

@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { codec as v1Codec } from '../../tests/fixtures/v1-reader/codec'
+import { argon2id } from '../core/crypto/argon2id'
 import { blobRef } from '../core/log/blobs'
 import { blobKey, bmanKey, parseKey } from '../core/log/codec'
 import { addPhoto } from '../core/model/photos'
 import { memoryLocks } from '../core/ports/locks'
 import { seededRng } from '../core/ports/rng'
+import { DEVICE_ENTRY, readDeviceState, sealDeviceState } from '../core/storage/deviceState'
 import { createSyncEngine } from '../core/sync/engine'
 import { device, world } from '../core/sync/harness.test'
 import { DirImportStore } from '../core/sync/providers/dirImport'
@@ -21,9 +23,12 @@ import {
   exportBackup,
   type Host,
   keyringFor,
+  listRecords,
+  restoreDevice,
   saveRecord,
   sealable,
   sealedPrefix,
+  vault,
 } from './destinations.ts'
 
 async function setup(seed = 1) {
@@ -360,5 +365,55 @@ describe('registry errors', () => {
       const { sync } = await loadCatalog(locale)
       for (const code of ['errUnavailable', 'errNoState', 'errNoFolders'] as const) expect(sync[code]).toBeTruthy()
     }
+  })
+})
+
+describe('a backup that carries the device it comes from', () => {
+  const PASSWORD = 'a long password'
+
+  test('moves everything to an empty device, whose library, conversations, keys and destinations work', async () => {
+    const { w, d, host, engine } = await setup(140)
+    d.ws.courses.create({ title: 'Toxicology' })
+    await d.commit()
+    const chats = { v: 1, chats: [{ id: 'a', title: 'Q', messages: [{ role: 'user', text: 'Q' }], updatedAt: 1 }] }
+    await host.store.commit([{ put: 'kv', key: 'ai:chat:-', value: chats }])
+    await vault(host).set('ai-key-mistral', 'sk-one')
+    await commit(host, engine, {
+      kind: 's3',
+      label: 'bucket',
+      endpoint: 'http://localhost:9000',
+      region: 'us-east-1',
+      bucket: 'b',
+      prefix: 'cursus',
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+    })
+    const rng = seededRng(141)
+    const entry = await sealDeviceState(await readDeviceState(host.store), PASSWORD, { rng, argon2id })
+    const backup = zipStore({ bytes: (await exportBackup(host, engine, async () => entry)).bytes })
+
+    const b = await device(142, w.clock)
+    const next: Host = { ...host, store: b.store, log: b.log, rng: seededRng(143, w.clock), seal: () => b.commit() }
+    // The entry is not an object of the library: an import neither stores it nor counts it as unreadable.
+    expect(await absorb(next, b.engine, backup)).toMatchObject({ left: 0 })
+    expect(b.ws.courses.list().map((c) => c.title)).toEqual(['Toxicology'])
+    const carried = (await backup.get({ key: DEVICE_ENTRY, size: 0, handle: DEVICE_ENTRY })) as Uint8Array
+    expect(await restoreDevice(next, b.engine, carried, 'not the password', argon2id)).toBeNull()
+    expect(await listRecords(next)).toEqual([])
+    const restored = await restoreDevice(next, b.engine, carried, PASSWORD, argon2id)
+    expect(restored).toMatchObject({ chats: 1, keys: 1 })
+    expect(await vault(next).get('ai-key-mistral')).toBe('sk-one')
+    expect(b.engine.destIds()).toEqual((await listRecords(host)).map((r) => r.id))
+    // Two devices never write the sync log under one name.
+    const id = (h: Host) => h.store.read(['kv'], (tx) => tx.get<string>('kv', 'deviceId'))
+    b.ws.courses.create({ title: 'Virology' })
+    await b.commit()
+    expect(await id(next)).not.toBe(await id(host))
+  })
+
+  test('without the option, a backup holds the library alone', async () => {
+    const { host, engine } = await setup(150)
+    const zip = zipStore({ bytes: (await exportBackup(host, engine)).bytes })
+    expect(await zip.get({ key: DEVICE_ENTRY, size: 0, handle: DEVICE_ENTRY })).toBeNull()
   })
 })

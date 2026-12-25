@@ -44,20 +44,27 @@ export default function Notices() {
     consumeLaunchedFiles(
       (files) => {
         void (async () => {
-          const { zipStore } = await import('../core/sync/providers/zip')
+          const [{ zipStore }, { DEVICE_ENTRY }] = await Promise.all([
+            import('../core/sync/providers/zip'),
+            import('../core/storage/deviceState'),
+          ])
+          let carries = false
           let added = 0
           let left = 0
           for (const file of files) {
             const bytes = new Uint8Array(await file.arrayBuffer())
-            const r = await absorb(rt, engine, zipStore({ bytes, label: `import-${rt.rng.id()}` }))
+            const zip = zipStore({ bytes, label: `import-${rt.rng.id()}` })
+            const r = await absorb(rt, engine, zip)
             if (r.error === 'workspace') return setMessage(t('sync.launchDeclined'))
             if (r.error) return setMessage(t('sync.launchFailed', { error: r.error }))
             added += r.added
             left += r.left
+            carries ||= (await zip.get({ key: DEVICE_ENTRY, size: 0, handle: DEVICE_ENTRY })) !== null
           }
-          setMessage(
-            left === 0 ? t('sync.launchImported', { count: added }) : t('settings.importPartial', { count: left }),
-          )
+          const result =
+            left === 0 ? t('sync.launchImported', { count: added }) : t('settings.importPartial', { count: left })
+          // Its password is asked where files are imported.
+          setMessage(carries ? `${result} ${t('settings.deviceLaunched', { name: t('common.setData') })}` : result)
         })().catch((e: unknown) => setMessage(t('sync.launchFailed', { error: errorOf(e) })))
       },
       (e) => setMessage(t('sync.launchFailed', { error: errorOf(e) })),

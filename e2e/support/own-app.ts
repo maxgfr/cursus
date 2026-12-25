@@ -36,6 +36,8 @@ export type OwnApp = {
    * import it, index.html and the precache manifest.
    */
   publishNewVersion: (next?: { commit: string }) => Promise<void>
+  /** Every request now redirects (301) to the same path of another base URL, as GitHub Pages does for a site given its own domain. */
+  moveTo: (url: string) => void
 }
 
 /** The build identity as the minifier writes it (src/app/buildInfo.ts, filled by vite.config.ts `define`). */
@@ -89,11 +91,16 @@ async function rebuild(root: string, worker: string, commit: string): Promise<st
   return manifest.replace(page, `{url:"index.html",revision:"${commit}"}`)
 }
 
-async function serveCopy(): Promise<OwnApp & { close: () => Promise<void> }> {
+export async function serveCopy(): Promise<OwnApp & { close: () => Promise<void> }> {
+  let moved: string | null = null
   const root = await mkdtemp(join(tmpdir(), 'cursus-app-'))
   await cp(DIST, root, { recursive: true })
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
+    if (moved !== null) {
+      res.writeHead(301, { Location: `${moved}${path.slice(BASE.length)}` }).end()
+      return
+    }
     if (!path.startsWith(BASE)) {
       res.writeHead(path === BASE.slice(0, -1) ? 301 : 404, { Location: BASE }).end()
       return
@@ -127,6 +134,9 @@ async function serveCopy(): Promise<OwnApp & { close: () => Promise<void> }> {
       let worker = await readFile(sw, 'utf8')
       if (next) worker = await rebuild(root, worker, next.commit)
       await writeFile(sw, `${worker}\n// next version\n`)
+    },
+    moveTo: (url) => {
+      moved = url
     },
     close: async () => {
       server.closeAllConnections()

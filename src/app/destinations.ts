@@ -5,6 +5,7 @@ import type { Key, RemoteStore } from '../core/contracts/remote'
 import { connectArgon2id } from '../core/crypto/kdfWorker'
 import { createKeyring, type DestinationKeyring } from '../core/crypto/keyring'
 import { createSealer } from '../core/crypto/sealer'
+import { DEVICE_ENTRY, type DeviceRestored, openDeviceState, restoreDeviceState } from '../core/storage/deviceState'
 import { type Secrets, secretsVault } from '../core/storage/secrets'
 import { createSyncEngine, type SyncEngineImpl, type SyncEngineOptions } from '../core/sync/engine'
 import { destinationId } from '../core/sync/identity'
@@ -157,7 +158,7 @@ export async function takeDraft(h: Host, state: string): Promise<DestDraft | und
 const keyrings = new WeakMap<LocalStore, Map<string, DestinationKeyring>>()
 
 /** Argon2id of version-2 key files, in a Web Worker started on demand (pqbox's WebAssembly stays out of the page). */
-const workerArgon2id = connectArgon2id(
+export const workerArgon2id = connectArgon2id(
   () =>
     new Worker(new URL('../workers/argon2id.worker.ts', import.meta.url), { type: 'module', name: 'cursus-argon2id' }),
 )
@@ -526,8 +527,14 @@ export interface Backup {
  * rule that holds a segment back until its files are confirmed, so every segment the device has goes in,
  * verbatim. A file kept on demand is fetched from a destination first (the engine's rounds do); a file whose bytes
  * are still not all here (never received, or offline) is counted, not hidden: its manifest alone is no file.
+ * `device` gives what this device keeps outside the library, encrypted (`deviceState.ts`); it is asked for last, since
+ * fetching files may renew the sign-in of a destination.
  */
-export async function exportBackup(h: Host, engine: SyncEngineImpl): Promise<Backup> {
+export async function exportBackup(
+  h: Host,
+  engine: SyncEngineImpl,
+  device?: () => Promise<Uint8Array>,
+): Promise<Backup> {
   const [{ zipStore }, { blobKey, bmanKey }, { blobStore }] = await Promise.all([
     import('../core/sync/providers/zip'),
     import('../core/log/codec'),
@@ -584,7 +591,30 @@ export async function exportBackup(h: Host, engine: SyncEngineImpl): Promise<Bac
     }
     if (chunks === null || !chunks.every((c) => inZip.has(blobKey(c)))) missingFiles++
   }
+  if (device) await zip.put(DEVICE_ENTRY, await device())
   return { bytes: zip.toBytes(), missingFiles }
+}
+
+/**
+ * Adds what a backup file carried of another device, or of this app at another address: conversations, AI keys and
+ * destinations, which are attached at once. Null when the password does not open it. What was already here stays.
+ */
+export async function restoreDevice(
+  h: Host,
+  engine: SyncEngineImpl,
+  entry: Uint8Array,
+  password: string,
+  argon2id = workerArgon2id,
+): Promise<(DeviceRestored & { attached: number }) | null> {
+  const state = await openDeviceState(entry, password, argon2id)
+  if (state === null) return null
+  const restored = await restoreDeviceState(h.store, state)
+  // Also those an earlier try saved without reaching this point.
+  const before = engine.destIds().length
+  for (const r of await listRecords(h)) await attach(h, engine, r)
+  const attached = engine.destIds().length - before
+  if (attached > 0) await engine.refresh()
+  return { ...restored, attached }
 }
 
 /** Saves bytes as a file through a temporary link. */

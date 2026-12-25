@@ -113,6 +113,21 @@ export const settings = {
   backupImport: 'Backup-Datei importieren (.cursus)',
   folderImport: 'Backup-Ordner importieren',
   importMerges: 'Importe werden mit dieser Bibliothek zusammengeführt; hier wird nichts ersetzt oder gelöscht.',
+  deviceExport: 'Auch mitnehmen, was nur dieses Gerät speichert',
+  deviceExportHint:
+    'KI-Unterhaltungen, API-Schlüssel, verbundene Backups und Entwürfe, mit einem Passwort verschlüsselt. Nötig, um das Gerät oder die Adresse zu wechseln, unter der du Cursus öffnest, ohne sie zu verlieren.',
+  devicePassword: 'Passwort der Backup-Datei',
+  devicePasswordHint:
+    'Du gibst es beim Import der Datei ein. Wir können es nicht wiederherstellen; ohne Passwort wird die Bibliothek trotzdem importiert.',
+  deviceImportTitle: 'Diese Datei enthält mehr als die Bibliothek',
+  deviceImportBody:
+    'Sie enthält auch die KI-Unterhaltungen, API-Schlüssel und verbundenen Backups des Geräts, von dem sie stammt. Gib das Passwort der Datei ein, um sie hier hinzuzufügen.',
+  deviceRestore: 'Wiederherstellen',
+  deviceSkip: 'Weglassen',
+  deviceRestored:
+    'Auf diesem Gerät wiederhergestellt: Unterhaltungen {chats}, API-Schlüssel {keys}, verbundene Backups {destinations}.',
+  deviceLaunched:
+    'Die Datei enthält auch Unterhaltungen, API-Schlüssel und verbundene Backups: Importiere sie unter Einstellungen › {name}, um sie hinzuzufügen.',
   importDone: {
     one: '{count} neues Element in diese Bibliothek übernommen.',
     other: '{count} neue Elemente in diese Bibliothek übernommen.',

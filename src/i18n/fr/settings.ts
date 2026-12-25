@@ -113,6 +113,21 @@ export const settings = {
   backupImport: 'Importer un fichier de sauvegarde (.cursus)',
   folderImport: 'Importer un dossier de sauvegarde',
   importMerges: 'Les imports fusionnent avec cette bibliothèque ; rien ici n’est remplacé ni supprimé.',
+  deviceExport: 'Emporter aussi ce que seul cet appareil garde',
+  deviceExportHint:
+    'Conversations avec l’IA, clés d’API, sauvegardes connectées et brouillons, chiffrés par un mot de passe. Indispensable pour changer d’appareil, ou d’adresse où vous ouvrez Cursus, sans les perdre.',
+  devicePassword: 'Mot de passe du fichier de sauvegarde',
+  devicePasswordHint:
+    'Il sera demandé à l’import du fichier. Nous ne pouvons pas le récupérer ; sans lui, la bibliothèque s’importe quand même.',
+  deviceImportTitle: 'Ce fichier contient plus que la bibliothèque',
+  deviceImportBody:
+    'Il emporte aussi les conversations avec l’IA, les clés d’API et les sauvegardes connectées de l’appareil d’origine. Saisissez le mot de passe du fichier pour les ajouter ici.',
+  deviceRestore: 'Les restaurer',
+  deviceSkip: 'Les laisser de côté',
+  deviceRestored:
+    'Restauré sur cet appareil : conversations {chats}, clés d’API {keys}, sauvegardes connectées {destinations}.',
+  deviceLaunched:
+    'Le fichier emporte aussi des conversations, des clés d’API et des sauvegardes connectées : importez-le depuis Réglages › {name} pour les ajouter.',
   importDone: {
     one: '{count} nouvel élément fusionné dans cette bibliothèque.',
     other: '{count} nouveaux éléments fusionnés dans cette bibliothèque.',
