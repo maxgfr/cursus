@@ -113,12 +113,16 @@ test('on an iPhone, no key moves the page while the caret is in sight', async ({
   await viewport(page, { keyboard, fromVisible: true }, 'resize')
   await viewport(page, { offsetTop: keyboard }, 'scroll')
   await caretAt(page, 'Line 12 ', Math.round(height * 0.3))
-  const moves = await page.evaluateHandle(() => {
-    const seen: number[] = []
-    window.addEventListener('scroll', () => seen.push(Math.round(window.scrollY)))
-    return seen
-  })
   const before = await scrollY(page)
+  // Every place the page goes to, even for a moment. The event of the scroll above may still arrive: it says no other.
+  const moves = await page.evaluateHandle((start) => {
+    const seen: number[] = []
+    window.addEventListener('scroll', () => {
+      const now = Math.round(window.scrollY)
+      if (now !== start || seen.length > 0) seen.push(now)
+    })
+    return seen
+  }, before)
   for (const key of ' bonjour') {
     await page.keyboard.type(key)
     await page.waitForTimeout(60)
