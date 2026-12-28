@@ -156,3 +156,26 @@ test('on a touch screen, a face comes up when it is entered, not again when its 
   await page.waitForTimeout(250)
   expect(await scrollY(page)).toBe(before)
 })
+
+test('on a device too busy to draw, a scroll made just after typing is not taken back', async ({ page }) => {
+  // The frames wait while `__busy` is set, as on a device that stops drawing for a moment.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __busy: boolean }
+    const draw = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (run) => draw((at) => (w.__busy ? void window.requestAnimationFrame(run) : run(at)))
+  })
+  await openCard(page)
+  const height = page.viewportSize()?.height ?? 800
+  await caretAt(page, 'Line 12 ', Math.round(height * 0.3))
+  const busy = (on: boolean) =>
+    page.evaluate((v) => {
+      ;(window as unknown as { __busy: boolean }).__busy = v
+    }, on)
+  await busy(true)
+  await page.keyboard.type('!')
+  await page.evaluate(() => window.scrollBy(0, 400))
+  const before = await scrollY(page)
+  await busy(false)
+  await page.waitForTimeout(400)
+  expect(await scrollY(page)).toBe(before)
+})

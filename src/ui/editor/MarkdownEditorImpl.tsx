@@ -132,11 +132,11 @@ function anchorAt(v: EditorView, pos: number): Anchor {
  * the window's top: with the keyboard up, iOS moves it lower, and the page would move at every keystroke. It does
  * not know the editor's sticky toolbar either, which would hide the caret.
  */
-const keepCaretInSight = EditorView.scrollHandler.of((view, range, options) => {
+const revealTyped = EditorView.scrollHandler.of((view, range, options) => {
   if (options.y !== 'nearest') return false
   // The layout cannot be read from here (the editor is being updated): it is in the measure that follows.
   view.requestMeasure({
-    key: keepCaretInSight,
+    key: revealTyped,
     read: (v) => {
       const head = Math.min(range.head, v.state.doc.length)
       const bar = v.dom.closest(`.${styles.frame}`)?.querySelector('[role="toolbar"]')
@@ -148,6 +148,19 @@ const keepCaretInSight = EditorView.scrollHandler.of((view, range, options) => {
   })
   return true
 })
+
+/**
+ * The caret is revealed as soon as the edit is done, not on the next frame: a busy device may draw it much later, and
+ * would take back a scroll made by hand in the meantime.
+ */
+const keepCaretInSight = [
+  revealTyped,
+  EditorView.updateListener.of((u) => {
+    if (!u.transactions.some((tr) => tr.scrollIntoView)) return
+    // Reading a position runs the measure that waits, and the scroll with it.
+    queueMicrotask(() => u.view.coordsAtPos(u.view.state.selection.main.head))
+  }),
+]
 
 /** Between two writes of an AI's text, at least this long: a line at a time, not a keystroke at a time. */
 const WRITE_EVERY_MS = 100
@@ -405,13 +418,18 @@ export default function MarkdownEditorImpl({
     /** Other apps get the text as it reads; pasted back in an editor of the app, it keeps its formatting. */
     const copy = (e: ClipboardEvent, ed: EditorView): boolean => {
       const { main, ranges } = ed.state.selection
-      if (sourceNow.current || !e.clipboardData || main.empty || ranges.length > 1) return false
+      if (sourceNow.current || !e.clipboardData || ranges.length > 1) return false
+      // With nothing selected, the line of the caret is taken, as the editor does by itself.
+      const line = ed.state.doc.lineAt(main.head)
+      const { from, to } = main.empty ? line : main
+      if (from === to) return false
       e.preventDefault()
       e.clipboardData.clearData()
-      e.clipboardData.setData('text/plain', visibleText(ed.state, main.from, main.to, clozeNow.current))
-      e.clipboardData.setData(MARKDOWN_TYPE, ed.state.sliceDoc(main.from, main.to))
+      e.clipboardData.setData('text/plain', visibleText(ed.state, from, to, clozeNow.current))
+      e.clipboardData.setData(MARKDOWN_TYPE, ed.state.sliceDoc(from, to))
       if (e.type === 'cut' && !ed.state.readOnly) {
-        ed.dispatch(ed.state.replaceSelection(''), { scrollIntoView: true, userEvent: 'delete.cut' })
+        const end = main.empty ? Math.min(ed.state.doc.length, to + 1) : to
+        ed.dispatch({ changes: { from, to: end }, scrollIntoView: true, userEvent: 'delete.cut' })
       }
       return true
     }

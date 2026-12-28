@@ -77,6 +77,17 @@ test('text of a PDF: its cut lines are joined; one undo gives them back, a secon
   await expect(front).toHaveText('')
 })
 
+test('with nothing selected, the line of the caret is copied and cut as it reads', async ({ page }) => {
+  const front = await newCard(page)
+  await page.keyboard.type('Un **mot** ici')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Une **suite**')
+  expect((await copy(front))['text/plain']).toBe('Une suite')
+  await page.keyboard.press('ArrowUp')
+  expect((await copy(front, 'cut'))['text/plain']).toBe('Un mot ici')
+  await expect(front).toHaveText('Une suite')
+})
+
 test('copied from the editor: plain text for other apps, its formatting kept in the app', async ({ page }) => {
   const front = await newCard(page)
   await page.keyboard.type('Un **mot** ici')
