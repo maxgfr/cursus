@@ -458,6 +458,38 @@ describe('bold on a selection, by the parsed text', () => {
   })
 })
 
+describe('a format on a selection made by hand', () => {
+  const sel = (doc: string, from: number, to: number, m: Marker = '**') =>
+    after(parsed(doc, from, to), toggleMarker(parsed(doc, from, to), m))
+
+  test('white space at its edges stays out of the markers', () => {
+    expect(sel('un mot ici', 3, 7)).toBe('un **[mot]** ici')
+    expect(sel('un mot ici', 2, 6)).toBe('un **[mot]** ici')
+    expect(sel('a   b', 1, 4)).toBe('a[   ]b')
+  })
+
+  test('over several lines, each one gets it after its own marker; again, each one loses it', () => {
+    const doc = '# Titre\n\n- un\n- deux '
+    const on = parsed(doc, 0, doc.length)
+    const bold = on.update(toggleMarker(on, '**')).state
+    expect(bold.doc.toString()).toBe('# **Titre**\n\n- **un**\n- **deux** ')
+    ensureSyntaxTree(bold, bold.doc.length, 5000)
+    expect(bold.update(toggleMarker(bold, '**')).state.doc.toString()).toBe(doc)
+  })
+
+  test('lines that have it already keep it; code is left alone', () => {
+    const doc = '**un**\ndeux\n\n```\ncode\n```'
+    const s = parsed(doc, 0, doc.length)
+    expect(s.update(toggleMarker(s, '**')).state.doc.toString()).toBe('**un**\n**deux**\n\n```\ncode\n```')
+  })
+
+  test('with its full stop: bold keeps it, italic leaves it out where a word follows', () => {
+    expect(sel('Mot.Suite', 0, 4)).toBe('**[Mot.]**Suite')
+    expect(sel('Mot.Suite', 0, 4, '*')).toBe('*[Mot]*.Suite')
+    expect(sel('Mot. Suite', 0, 4, '*')).toBe('*[Mot.]* Suite')
+  })
+})
+
 describe('highlight and important', () => {
   test('on a selection: wrapped, then unwrapped', () => {
     expect(mark('key', 0, 3, '==')).toBe('==[key]==')

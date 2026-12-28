@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { Marked, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { highlightExtension } from './highlight'
+import { strongTokenizer } from './strong'
 
 /** Maps the sha256 of a `cursus-blob:<sha256>` reference to a displayable URL (usually an object URL). */
 export type BlobResolver = (sha256: string) => string | null
@@ -56,6 +57,7 @@ const mathInline: TokenizerAndRendererExtension = {
 
 const marked = new Marked({ gfm: true, breaks: false, async: false })
 marked.use({
+  tokenizer: strongTokenizer,
   extensions: [
     mathBlock,
     mathInline,

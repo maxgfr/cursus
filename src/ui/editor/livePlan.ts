@@ -6,13 +6,14 @@ import { GFM } from '@lezer/markdown'
 import { clozeSpans } from '../../core/model/cloze'
 import { highlightSyntax } from './highlightSyntax.ts'
 import { mathSyntax } from './mathSyntax.ts'
+import { strongSyntax } from './strongSyntax.ts'
 
 /**
  * The Markdown the renderer reads: CommonMark, GFM (tables, task lists, ~~strikethrough~~, autolinks), maths and
  * highlights.
  */
 export function liveMarkdown(): Extension {
-  return markdown({ base: commonmarkLanguage, extensions: [GFM, mathSyntax, highlightSyntax] })
+  return markdown({ base: commonmarkLanguage, extensions: [GFM, mathSyntax, highlightSyntax, strongSyntax] })
 }
 
 /** A stored photo in the text (`![caption](cursus-blob:<sha256>)`). */

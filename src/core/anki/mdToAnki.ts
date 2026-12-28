@@ -1,5 +1,6 @@
 import { Marked } from 'marked'
 import { highlightExtension } from '../content/highlight'
+import { strongTokenizer } from '../content/strong'
 
 /** Maps a blob id to the media file name used in the exported package, or null when unavailable. */
 export type MediaNamer = (blobId: string) => string | null
@@ -10,6 +11,7 @@ export const IMPORTANT_COLOR = '#ffc9c9'
 const marked = new Marked({ gfm: true, breaks: false, async: false })
 // Anki shows a note without the app's styles: an important passage carries its colour with it.
 marked.use({
+  tokenizer: strongTokenizer,
   extensions: [
     highlightExtension('highlight', '<mark>'),
     highlightExtension('important', `<mark class="important" style="background-color: ${IMPORTANT_COLOR}">`),

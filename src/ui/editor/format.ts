@@ -4,12 +4,14 @@ import {
   EditorSelection,
   type EditorState,
   type Extension,
+  type SelectionRange,
   StateEffect,
   StateField,
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { emphasisEdges } from '../../core/content/strong'
 import { clozeIndexes, clozeSpans } from '../../core/model/cloze'
 import { pendingPair, type Span, tidyPair } from './livePlan.ts'
 
@@ -239,15 +241,64 @@ export function pendingFormats(): Extension {
   ]
 }
 
+/** What starts a line and is no text: quotes, indentation, then a heading's, an item's or a task's marker. */
+const LINE_START = /^(?:[ \t]*>[ \t]?)*[ \t]*(?:#{1,6}[ \t]+|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/
+/** Lines a marker would break: code, a formula, a table. */
+const NOT_TEXT = new Set(['FencedCode', 'CodeBlock', 'BlockMath', 'Table', 'HorizontalRule'])
+
+/**
+ * The stretches of text a selection covers, line by line: an inline format never spans two blocks, nor starts or
+ * ends on white space (`**word **` reads as stars), nor takes a line's own marker in (`**- item**`).
+ */
+function textOf(state: EditorState, range: Span, marker: Marker): Span[] {
+  const out: Span[] = []
+  for (let pos = range.from; pos <= range.to; ) {
+    const line = state.doc.lineAt(pos)
+    pos = line.to + 1
+    let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.from, 1)
+    while (node && !NOT_TEXT.has(node.name)) node = node.parent
+    if (node) continue
+    const start = line.from + (LINE_START.exec(line.text)?.[0].length ?? 0)
+    // A selection that starts inside the line's marker (`*` of `**bold**` is none) starts after it.
+    let from = Math.max(range.from, Math.min(start, line.to))
+    let to = Math.min(range.to, line.to)
+    const text = state.doc.sliceString(from, to)
+    if (text.trim() === '') continue
+    from += text.length - text.trimStart().length
+    to -= text.length - text.trimEnd().length
+    if (marker === '*' || marker === '~~') {
+      const [a, b] = emphasisEdges(
+        state.doc.sliceString(from, to),
+        state.doc.sliceString(line.from, from),
+        state.doc.sliceString(to, line.to),
+      )
+      to = from + b
+      from += a
+    }
+    out.push({ from, to })
+  }
+  return out
+}
+
+/** Whether all of `span` is in `marker`'s format: inside an element of it, or its markers right at its edges. */
+function isFormatted(state: EditorState, span: Span, marker: Marker): boolean {
+  const c = marker.charAt(0)
+  const outside = Math.min(run(state, span.from, c, -1), run(state, span.to, c, 1))
+  return (
+    applies(marker, outside) ||
+    elementAt(state, span.from, marker, (e) => e.from <= span.from && span.to <= e.to) !== null
+  )
+}
+
 /**
  * Bold, italic, code or maths on the selection: applied by wrapping it, or taken off when it is already there, the
  * markers being around the selection or its first and last characters. A star run counts once for each: italic on
  * bold text makes it bold and italic. Inside an element of that format, the selection comes out of it; next to
- * one, the element grows over it. At a caret, see `toggleAtCaret`; an empty pair there is taken off.
+ * one, the element grows over it. Over several lines, each line's text gets the format, or loses it when all of them
+ * have it. At a caret, see `toggleAtCaret`; an empty pair there is taken off.
  */
 export function toggleMarker(state: EditorState, marker: Marker): TransactionSpec {
   const c = marker.charAt(0)
-  const k = marker.length
   const { main } = state.selection
   if (state.selection.ranges.length === 1 && main.empty) {
     const around = Math.min(run(state, main.head, c, -1), run(state, main.head, c, 1))
@@ -257,74 +308,95 @@ export function toggleMarker(state: EditorState, marker: Marker): TransactionSpe
     }
   }
   return state.changeByRange((range) => {
-    const outside = Math.min(run(state, range.from, c, -1), run(state, range.to, c, 1))
-    if (applies(marker, outside)) {
-      return {
-        changes: [
-          { from: range.from - k, to: range.from },
-          { from: range.to, to: range.to + k },
-        ],
-        range: EditorSelection.range(range.from - k, range.to - k),
-      }
-    }
-    if (range.to - range.from > 2 * k) {
-      const inside = Math.min(run(state, range.from, c, 1), run(state, range.to, c, -1))
-      if (applies(marker, inside) && range.to - range.from > 2 * inside) {
-        return {
-          changes: [
-            { from: range.from, to: range.from + k },
-            { from: range.to - k, to: range.to },
-          ],
-          range: EditorSelection.range(range.from, range.to - 2 * k),
-        }
-      }
-    }
-    if (range.empty) {
-      return {
-        changes: [
-          { from: range.from, insert: marker },
-          { from: range.to, insert: marker },
-        ],
-        range: EditorSelection.cursor(range.from + k),
-      }
-    }
-    // Within an element of that format (its hidden markers taken along, maybe): the format comes off the text
-    // selected only, the element closed before it and opened again after it, white space kept outside the markers.
-    const held = elementAt(
-      state,
-      range.from,
-      marker,
-      (e) =>
-        e.from <= range.from && range.to <= e.to && Math.max(range.from, e.open.to) < Math.min(range.to, e.close.from),
+    if (range.empty) return toggleRange(state, marker, range)
+    const spans = textOf(state, range, marker)
+    const [only] = spans
+    if (only === undefined) return { range }
+    if (spans.length === 1) return toggleRange(state, marker, EditorSelection.range(only.from, only.to))
+    const missing = spans.filter((s) => !isFormatted(state, s, marker))
+    const changes = (missing.length > 0 ? missing : spans).map(
+      (s) => toggleRange(state, marker, EditorSelection.range(s.from, s.to)).changes,
     )
-    // Next to one, or overlapping it: it grows over the selection instead of a second element touching it.
-    const left = held
-      ? null
-      : elementAt(state, range.from, marker, (e) => e.open.to <= range.from && range.from <= e.to && range.to > e.to)
-    const right = held
-      ? null
-      : elementAt(state, range.to, marker, (e) => range.from < e.from && e.from <= range.to && range.to <= e.close.from)
-    const changes: ChangeSpec[] = []
-    if (held) {
-      const before = state.doc.sliceString(held.open.to, Math.max(range.from, held.open.to))
-      const after = state.doc.sliceString(Math.min(range.to, held.close.from), held.close.from)
-      changes.push(
-        before.trim() === ''
-          ? { from: held.open.from, to: held.open.to }
-          : { from: held.open.to + before.trimEnd().length, insert: marker },
-        after.trim() === ''
-          ? { from: held.close.from, to: held.close.to }
-          : { from: held.close.from - after.trimStart().length, insert: marker },
-      )
-    } else {
-      changes.push(
-        left ? { from: left.close.from, to: left.close.to } : { from: range.from, insert: marker },
-        right ? { from: right.open.from, to: right.open.to } : { from: range.to, insert: marker },
-      )
-    }
     const set = state.changes(changes)
-    return { changes: set, range: EditorSelection.range(set.mapPos(range.from, 1), set.mapPos(range.to, -1)) }
+    return { changes: set, range: EditorSelection.range(set.mapPos(range.from, -1), set.mapPos(range.to, 1)) }
   })
+}
+
+/** `toggleMarker` on one stretch of a line. */
+function toggleRange(
+  state: EditorState,
+  marker: Marker,
+  range: SelectionRange,
+): { changes: ChangeSpec; range: SelectionRange } {
+  const c = marker.charAt(0)
+  const k = marker.length
+  const outside = Math.min(run(state, range.from, c, -1), run(state, range.to, c, 1))
+  if (applies(marker, outside)) {
+    return {
+      changes: [
+        { from: range.from - k, to: range.from },
+        { from: range.to, to: range.to + k },
+      ],
+      range: EditorSelection.range(range.from - k, range.to - k),
+    }
+  }
+  if (range.to - range.from > 2 * k) {
+    const inside = Math.min(run(state, range.from, c, 1), run(state, range.to, c, -1))
+    if (applies(marker, inside) && range.to - range.from > 2 * inside) {
+      return {
+        changes: [
+          { from: range.from, to: range.from + k },
+          { from: range.to - k, to: range.to },
+        ],
+        range: EditorSelection.range(range.from, range.to - 2 * k),
+      }
+    }
+  }
+  if (range.empty) {
+    return {
+      changes: [
+        { from: range.from, insert: marker },
+        { from: range.to, insert: marker },
+      ],
+      range: EditorSelection.cursor(range.from + k),
+    }
+  }
+  // Within an element of that format (its hidden markers taken along, maybe): the format comes off the text
+  // selected only, the element closed before it and opened again after it, white space kept outside the markers.
+  const held = elementAt(
+    state,
+    range.from,
+    marker,
+    (e) =>
+      e.from <= range.from && range.to <= e.to && Math.max(range.from, e.open.to) < Math.min(range.to, e.close.from),
+  )
+  // Next to one, or overlapping it: it grows over the selection instead of a second element touching it.
+  const left = held
+    ? null
+    : elementAt(state, range.from, marker, (e) => e.open.to <= range.from && range.from <= e.to && range.to > e.to)
+  const right = held
+    ? null
+    : elementAt(state, range.to, marker, (e) => range.from < e.from && e.from <= range.to && range.to <= e.close.from)
+  const changes: ChangeSpec[] = []
+  if (held) {
+    const before = state.doc.sliceString(held.open.to, Math.max(range.from, held.open.to))
+    const after = state.doc.sliceString(Math.min(range.to, held.close.from), held.close.from)
+    changes.push(
+      before.trim() === ''
+        ? { from: held.open.from, to: held.open.to }
+        : { from: held.open.to + before.trimEnd().length, insert: marker },
+      after.trim() === ''
+        ? { from: held.close.from, to: held.close.to }
+        : { from: held.close.from - after.trimStart().length, insert: marker },
+    )
+  } else {
+    changes.push(
+      left ? { from: left.close.from, to: left.close.to } : { from: range.from, insert: marker },
+      right ? { from: right.open.from, to: right.open.to } : { from: range.to, insert: marker },
+    )
+  }
+  const set = state.changes(changes)
+  return { changes: set, range: EditorSelection.range(set.mapPos(range.from, 1), set.mapPos(range.to, -1)) }
 }
 
 /**
