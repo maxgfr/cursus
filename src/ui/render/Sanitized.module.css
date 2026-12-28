@@ -74,6 +74,11 @@
   padding-top: calc(var(--prose-heading-gap) * 1em);
 }
 
+/* The first line has nothing above to be set apart from, as in the rendered text. */
+.live :global(.cm-content > .cm-line.cm-md-h:first-child) {
+  padding-top: 0;
+}
+
 .prose h1,
 .live :global(.cm-md-h1) {
   font-size: var(--text-headline);

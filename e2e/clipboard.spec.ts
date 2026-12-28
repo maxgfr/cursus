@@ -109,3 +109,21 @@ test('a screenshot pasted in a card goes into it', async ({ page }) => {
   }, png)
   await expect(front.locator('.cm-photoPreview img')).toBeVisible({ timeout: 20_000 })
 })
+
+test('the whole white area takes a tap; what is typed after a pasted table is not in it', async ({ page }) => {
+  await newCard(page)
+  const back = page.getByRole('textbox', { name: 'Back' })
+  const box = await back.boundingBox()
+  if (box === null) throw new Error('the back has no box')
+  expect(box.height).toBeGreaterThanOrEqual(150)
+  await back.click({ position: { x: box.width / 2, y: box.height - 12 } })
+  await expect(back).toBeFocused()
+  await paste(back, {
+    'text/html': '<table><tr><td>Part</td><td>Role</td></tr><tr><td>Matrix</td><td>Krebs</td></tr></table>',
+    'text/plain': 'Part Role Matrix Krebs',
+  })
+  await expect(back.getByRole('table')).toBeVisible()
+  await page.keyboard.type('After')
+  await expect(back.getByRole('table')).not.toContainText('After')
+  await expect(back.locator('.cm-line', { hasText: 'After' })).toBeVisible()
+})

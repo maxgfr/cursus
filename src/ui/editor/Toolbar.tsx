@@ -176,7 +176,6 @@ export function Toolbar({ source, photo = false, cloze = false, live }: ToolbarP
           </div>
         ))}
       </div>
-      <span className={styles.spacer} />
       <More source={source} idle={idle} onSource={(next) => live?.onSource(next)} />
       <span className={styles.divider} aria-hidden="true" />
       {live ? (

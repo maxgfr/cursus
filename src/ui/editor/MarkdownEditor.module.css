@@ -39,6 +39,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
+  /* The formats take the room the history leaves them: in a narrow window they wrap beside it, not above it. */
+  flex: 1 1 0%;
   min-width: 0;
 }
 
@@ -68,7 +70,6 @@
 /* On a phone the formats scroll sideways in one row instead of taking a third of the screen. */
 @media (max-width: 599px) {
   .formats {
-    flex: 1 1 0%;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -77,15 +78,6 @@
   .formats .group {
     flex-wrap: nowrap;
   }
-
-  /* The formats take all the room the history leaves them. */
-  .spacer {
-    display: none;
-  }
-}
-
-.spacer {
-  flex: 1;
 }
 
 .divider {

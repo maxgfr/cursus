@@ -264,3 +264,20 @@ export function pastedText(text: string): string {
   }
   return out.slice(0, -1).join('\n')
 }
+
+/** A heading, an item, a quote, a table or code: read as such only at the start of a line. */
+const BLOCK_START = /^(?:#{1,6} |[-*+] |\d+[.)] |> |\||```)/
+const TABLE_ROW = /^\|.*\|$/
+
+/**
+ * What is pasted between `before` and `after` (the rest of its line), on lines of its own where it needs them: a list
+ * pasted after a word is still a list, and what is typed after a table does not go into it.
+ */
+export function setApart(text: string, before: string, after: string): string {
+  const first = text.split('\n', 1)[0] ?? ''
+  const last = text.slice(text.lastIndexOf('\n') + 1)
+  const several = text.includes('\n') || TABLE_ROW.test(first)
+  const lead = several && BLOCK_START.test(first) && before.trim() !== '' ? '\n\n' : ''
+  const closed = several && (TABLE_ROW.test(last) || last.startsWith('```'))
+  return `${lead}${text}${closed ? '\n\n' : several && lead !== '' && after.trim() !== '' ? '\n\n' : ''}`
+}

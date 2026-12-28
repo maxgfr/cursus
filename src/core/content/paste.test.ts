@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { pastedHtml, pastedText } from './paste'
+import { pastedHtml, pastedText, setApart } from './paste'
 
 describe('text copied from a page, Word or Google Docs', () => {
   const cases: readonly [name: string, html: string, md: string][] = [
@@ -97,4 +97,13 @@ describe('text copied from a PDF', () => {
       expect(pastedText(text)).toBe(text)
     }
   })
+})
+
+test('a pasted block gets lines of its own; words go where the caret is', () => {
+  const table = '| a | b |\n| --- | --- |\n| 1 | 2 |'
+  expect(setApart(table, '', '')).toBe(`${table}\n\n`)
+  expect(setApart('- a\n- b', 'Liste : ', '')).toBe('\n\n- a\n- b')
+  expect(setApart('- a\n- b', '', '')).toBe('- a\n- b')
+  expect(setApart('- a\n- b', 'x ', ' y')).toBe('\n\n- a\n- b\n\n')
+  expect(setApart('mot', 'un ', ' ici')).toBe('mot')
 })

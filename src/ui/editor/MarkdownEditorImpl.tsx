@@ -73,6 +73,8 @@ const theme = EditorView.theme({
     fontSize: 'max(16px, var(--text-body))',
   },
   '.cm-content': {
+    // All of the frame takes a tap, not only the lines written so far (as tall as `.host`).
+    minHeight: '10rem',
     padding: 'var(--space-4)',
     fontFamily: 'var(--font-sans)',
     lineHeight: '1.55',
@@ -373,11 +375,17 @@ export default function MarkdownEditorImpl({
       put(plain)
       undoManager.stopCapturing()
       void import('../../core/content/paste').then(
-        ({ pastedHtml, pastedText }) => {
-          const read = rich ? pastedHtml(html) : pastedText(plain)
+        ({ pastedHtml, pastedText, setApart }) => {
+          const to = from + plain.length
+          const { doc } = ed.state
+          const text = rich ? pastedHtml(html) : pastedText(plain)
+          const read = setApart(
+            text,
+            doc.sliceString(doc.lineAt(from).from, from),
+            to < doc.length ? doc.sliceString(to, doc.lineAt(Math.min(to, doc.length)).to) : '',
+          )
           // Still there as pasted, or it is the student's by now.
           if (gone || read === '' || read === plain || ed.state.sliceDoc(from, from + plain.length) !== plain) return
-          const to = from + plain.length
           const changes = ed.state.changes({ from, to, insert: read })
           const { head } = ed.state.selection.main
           ed.dispatch({
