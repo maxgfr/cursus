@@ -21,6 +21,7 @@ import { useBlobResolver } from '../../screens/Photos/files.ts'
 import { useUntitled } from '../../screens/Photos/text.ts'
 import { noteError } from '../../screens/settings/Diagnostic/recent.ts'
 import { IconButton } from '../components/IconButton.tsx'
+import { revealCaret } from '../shell/revealCaret.ts'
 import { applyStep, planWrite } from './aiWrite.ts'
 import { type Anchor, LinkPopover, MathPopover, TablePopover } from './EditorPopover.tsx'
 import {
@@ -120,6 +121,28 @@ function anchorAt(v: EditorView, pos: number): Anchor {
   const at = v.coordsAtPos(pos) ?? v.contentDOM.getBoundingClientRect()
   return { left: at.left, top: at.top, bottom: at.bottom }
 }
+
+/**
+ * What is typed or edited scrolls only when the caret is out of sight. CodeMirror takes the visible part to start at
+ * the window's top: with the keyboard up, iOS moves it lower, and the page would move at every keystroke. It does
+ * not know the editor's sticky toolbar either, which would hide the caret.
+ */
+const keepCaretInSight = EditorView.scrollHandler.of((view, range, options) => {
+  if (options.y !== 'nearest') return false
+  // The layout cannot be read from here (the editor is being updated): it is in the measure that follows.
+  view.requestMeasure({
+    key: keepCaretInSight,
+    read: (v) => {
+      const head = Math.min(range.head, v.state.doc.length)
+      const bar = v.dom.closest(`.${styles.frame}`)?.querySelector('[role="toolbar"]')
+      return { caret: v.coordsAtPos(head, range.assoc || 1), bar: bar ? bar.getBoundingClientRect().height + 8 : 0 }
+    },
+    write: ({ caret, bar }, v) => {
+      if (caret !== null) revealCaret(v.dom, caret, bar)
+    },
+  })
+  return true
+})
 
 /** Between two writes of an AI's text, at least this long: a line at a time, not a keystroke at a time. */
 const WRITE_EVERY_MS = 100
@@ -332,6 +355,7 @@ export default function MarkdownEditorImpl({
           ]),
           liveMarkdown(),
           EditorView.lineWrapping,
+          keepCaretInSight,
           EditorView.contentAttributes.of({
             'aria-label': label,
             'aria-multiline': 'true',

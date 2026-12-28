@@ -27,7 +27,7 @@ html {
 /* iOS keeps the page its full height under the keyboard: room below the content lets the end of a note scroll
    above it. */
 html[data-keyboard] {
-  --kb-room: var(--kb-inset, 0px);
+  --kb-room: var(--kb-height, var(--kb-inset, 0px));
 }
 
 body {

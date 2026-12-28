@@ -73,11 +73,15 @@ const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coa
 
 /**
  * A face taken low on a touch screen comes up to its top: the keyboard is about to cover the bottom of the screen,
- * and an iPad window does not always say so (nothing would then bring the caret above it).
+ * and an iPad window does not always say so (nothing would then bring the caret above it). Only as the face is
+ * entered: not when the focus comes back from its own toolbar, nor with the keyboard already up (the caret is then
+ * kept above it, see `useKeyboardInset`).
  */
 function raise(e: FocusEvent<HTMLElement>) {
   if (!TOUCH || !(e.target instanceof HTMLElement) || !e.target.isContentEditable) return
   const side = e.currentTarget
+  if (document.documentElement.dataset.keyboard) return
+  if (e.relatedTarget instanceof Node && side.contains(e.relatedTarget)) return
   const visible = window.visualViewport?.height ?? window.innerHeight
   if (side.getBoundingClientRect().top > visible / 2) side.scrollIntoView({ block: 'start' })
 }
@@ -606,7 +610,9 @@ function Editor({ id, next, onNext }: { id: string; next: Next | null; onNext: (
             )}
           </div>
         )}
-        <div className={cx(styles.bottom, newCourse !== null && styles.pair)}>{saveButtons}</div>
+        <div className={cx(styles.bottom, newCourse !== null && styles.pair)} data-bottom-bar>
+          {saveButtons}
+        </div>
         <div className={styles.room} aria-hidden="true" />
         {improving && (
           <Suspense fallback={null}>
