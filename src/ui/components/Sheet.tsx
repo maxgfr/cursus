@@ -60,7 +60,7 @@ export function Sheet({ open, title, onClose, children, initialFocus, fill = fal
           {title}
         </h2>
       ) : (
-        <div className={styles.header}>
+        <div className={styles.header} data-top-bar>
           <h2 id={id} className={styles.title}>
             {title}
           </h2>

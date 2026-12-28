@@ -6,6 +6,7 @@ import { useT } from '../../i18n/react.tsx'
 import { Button } from '../components/Button.tsx'
 import { Field } from '../components/Field.tsx'
 import { Sanitized } from '../render/Sanitized.tsx'
+import { visibleTop } from '../shell/revealCaret.ts'
 import { mathMarkdown } from './format.ts'
 import styles from './MarkdownEditor.module.css'
 
@@ -44,9 +45,15 @@ function Popover({
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const { width, height } = el.getBoundingClientRect()
+    const { width, height, top: put } = el.getBoundingClientRect()
+    // Placed in what the keyboard leaves of the window. With it up, iOS measures from the visible part, but pins what
+    // is fixed to a page that starts above it: `origin` is the distance, read off the popover where it was first put.
+    const origin = put - Number.parseFloat(getComputedStyle(el).top)
+    const from = visibleTop()
+    const to = from + (window.visualViewport?.height ?? innerHeight)
     const below = anchor.bottom + MARGIN
-    const top = below + height <= innerHeight - MARGIN ? below : Math.max(MARGIN, anchor.top - MARGIN - height)
+    const at = below + height <= to - MARGIN ? below : Math.max(from + MARGIN, anchor.top - MARGIN - height)
+    const top = at - origin
     const left = Math.min(Math.max(MARGIN, anchor.left), Math.max(MARGIN, innerWidth - width - MARGIN))
     setPlace({ left, top })
   }, [anchor])

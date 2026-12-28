@@ -147,6 +147,16 @@
   .bottom > button {
     flex: 1 1 auto;
   }
+
+  /* With the keyboard up, half the screen is left to write in: one row, never two. */
+  :global(html[data-keyboard]) .bottom {
+    flex-wrap: nowrap;
+  }
+
+  :global(html[data-keyboard]) .bottom > button {
+    padding-inline: var(--space-3);
+    font-size: var(--text-footnote);
+  }
 }
 
 /* No tab bar beside the sidebar. */

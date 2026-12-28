@@ -21,7 +21,7 @@ import { useBlobResolver } from '../../screens/Photos/files.ts'
 import { useUntitled } from '../../screens/Photos/text.ts'
 import { noteError } from '../../screens/settings/Diagnostic/recent.ts'
 import { IconButton } from '../components/IconButton.tsx'
-import { revealCaret } from '../shell/revealCaret.ts'
+import { coveredBy, revealCaret } from '../shell/revealCaret.ts'
 import { applyStep, planWrite } from './aiWrite.ts'
 import { inCode, visibleText } from './clipboard.ts'
 import { HTML_TYPE, MARKDOWN_TYPE } from './clipboardTypes.ts'
@@ -140,7 +140,7 @@ const revealTyped = EditorView.scrollHandler.of((view, range, options) => {
     read: (v) => {
       const head = Math.min(range.head, v.state.doc.length)
       const bar = v.dom.closest(`.${styles.frame}`)?.querySelector('[role="toolbar"]')
-      return { caret: v.coordsAtPos(head, range.assoc || 1), bar: bar ? bar.getBoundingClientRect().height + 8 : 0 }
+      return { caret: v.coordsAtPos(head, range.assoc || 1), bar: bar ? coveredBy(bar) : undefined }
     },
     write: ({ caret, bar }, v) => {
       if (caret !== null) revealCaret(v.dom, caret, bar)

@@ -12,12 +12,11 @@ html {
   background: var(--bg);
 }
 
-/* What scrolls into view (a focused field, a control) stays clear of the on-screen keyboard while it is up. */
-html {
-  scroll-padding-bottom: calc(var(--kb-inset, 0px) + var(--space-4));
-}
-
-/* Phones and iPad portrait: and of the tab bar while the keyboard is down (it steps aside when it rises). */
+/*
+ * Phones and iPad portrait: what scrolls into view (a focused field, a control) stays clear of the tab bar. Not of the
+ * keyboard: browsers leave it out by themselves as they bring the caret in view, and a margin as tall as it counted
+ * it twice, so typing low on the screen threw the page up.
+ */
 @media (max-width: 999px) {
   html:not([data-keyboard]) {
     scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-4));

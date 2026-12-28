@@ -19,19 +19,21 @@ interface Viewport {
   keyboard?: number
   offsetTop?: number
   scale?: number
+  /** Safari on iOS with the keyboard up: what the page measures counts from the visible part, not from `offsetTop`. */
+  fromVisible?: boolean
 }
 
 /** A visual viewport the test drives. */
 async function fakeViewport(page: Page) {
   await page.addInitScript(() => {
     const target = new EventTarget()
-    const now = { keyboard: 0, offsetTop: 0, scale: 1 }
+    const now = { keyboard: 0, offsetTop: 0, scale: 1, fromVisible: false }
     const vv = Object.defineProperties(target, {
       height: { get: () => (window.innerHeight - now.keyboard) / now.scale },
       width: { get: () => window.innerWidth / now.scale },
       offsetTop: { get: () => now.offsetTop },
       offsetLeft: { value: 0 },
-      pageTop: { get: () => window.scrollY + now.offsetTop },
+      pageTop: { get: () => window.scrollY + (now.fromVisible ? 0 : now.offsetTop) },
       pageLeft: { get: () => window.scrollX },
       scale: { get: () => now.scale },
     })
@@ -100,6 +102,59 @@ test('typing where the caret is in sight never scrolls the page, however low iOS
   await page.keyboard.type(' more')
   await page.waitForTimeout(250)
   expect(await scrollY(page)).toBe(before)
+})
+
+// As measured on an iPhone: `offsetTop` says how far down the visible part is, and the page's own measures already
+// count from there. Adding one to the other moved the page back and forth at every key.
+test('on an iPhone, no key moves the page while the caret is in sight', async ({ page }) => {
+  await openCard(page)
+  const height = page.viewportSize()?.height ?? 800
+  const keyboard = Math.round(height * 0.4)
+  await viewport(page, { keyboard, fromVisible: true }, 'resize')
+  await viewport(page, { offsetTop: keyboard }, 'scroll')
+  await caretAt(page, 'Line 12 ', Math.round(height * 0.3))
+  const moves = await page.evaluateHandle(() => {
+    const seen: number[] = []
+    window.addEventListener('scroll', () => seen.push(Math.round(window.scrollY)))
+    return seen
+  })
+  const before = await scrollY(page)
+  for (const key of ' bonjour') {
+    await page.keyboard.type(key)
+    await page.waitForTimeout(60)
+  }
+  await page.waitForTimeout(250)
+  expect(await moves.jsonValue()).toEqual([])
+  expect(await scrollY(page)).toBe(before)
+  // The browser leaves room for the keyboard by itself: asking for it again counts it twice.
+  const room = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom)
+  expect(Number.parseFloat(room) || 0).toBeLessThan(keyboard / 2)
+})
+
+test('with the keyboard up, the Save buttons take one row', async ({ page }, info) => {
+  test.skip(info.project.use.hasTouch !== true, 'the buttons are in the header without a touch screen')
+  await fakeViewport(page)
+  await harness.seed(page, { courses: [{ title: 'Biology', cards: [{ front: 'What is a cell?', back: 'A unit' }] }] })
+  await page.goto('./#/courses')
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Biology/ })
+    .click()
+  await page.getByRole('radio', { name: 'Cards' }).check({ force: true })
+  await page.getByRole('button', { name: 'New card', exact: true }).first().click()
+  await expect(page.getByRole('textbox', { name: 'Front' })).toBeFocused()
+  await viewport(page, { keyboard: Math.round((page.viewportSize()?.height ?? 800) * 0.4) }, 'resize')
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  const next = page.getByRole('button', { name: 'Save and add another', exact: true })
+  await expect
+    .poll(async () => {
+      const [a, b] = await Promise.all([save.boundingBox(), next.boundingBox()])
+      return a !== null && b !== null && Math.abs(a.y - b.y) < 1 && Math.min(a.height, b.height) >= 44
+    })
+    .toBe(true)
+  // Nothing runs out of the screen.
+  const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(width).toBeLessThanOrEqual(0)
 })
 
 test('scrolling with the caret in the text goes where the finger goes: the caret never pulls the page back', async ({

@@ -43,6 +43,7 @@ import { useT } from '../../i18n/react.tsx'
 import { describeFailure } from '../../screens/Review/failure.ts'
 import { cardText, passagesText, useAiModel } from '../../screens/Understand/shared/aiConfig.ts'
 import { Button, buttonClass } from '../components/Button.tsx'
+import { fitHeight } from '../components/fitHeight.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { cx } from '../cx.ts'
@@ -633,7 +634,8 @@ function ChatBody({ docked, onClose }: { docked: boolean; onClose: () => void })
               enterKeyHint="send"
               onChange={(e) => {
                 setDraft(e.target.value)
-                grow(e.currentTarget)
+                // The question box grows with what is typed, up to its maximum height, then scrolls.
+                fitHeight(e.currentTarget)
               }}
               onKeyDown={onKeyDown}
             />
@@ -658,12 +660,6 @@ const _focusOnce = (done: (id: null) => void) => (el: HTMLDivElement | null) => 
   if (!el) return
   el.focus({ preventScroll: true })
   done(null)
-}
-
-/** The question box grows with what is typed, up to its maximum height, then scrolls. */
-function grow(el: HTMLTextAreaElement): void {
-  el.style.height = ''
-  el.style.height = `${el.scrollHeight}px`
 }
 
 function chipLabel(t: ReturnType<typeof useT>, ws: ModelWorkspace, c: ScreenContext): string {
