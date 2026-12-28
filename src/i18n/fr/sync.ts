@@ -54,7 +54,7 @@ export const sync = {
   },
   mergeTitle: 'Fusionner deux bibliothèques ?',
   mergeBody:
-    '{dest} contient une autre bibliothèque. La fusion réunit les deux ici et sur tous vos appareils, sans retour possible.',
+    '« {dest} » contient déjà une bibliothèque. Fusionnez pour la récupérer sur cet appareil : tout ce qui est dans la sauvegarde et tout ce qui est ici est conservé, sur tous vos appareils. Une fusion est irréversible.',
   mergeYes: 'Fusionner les bibliothèques',
   statePaused: 'En pause',
   stateWorkspace: 'Contient une autre bibliothèque : en attente de votre réponse',

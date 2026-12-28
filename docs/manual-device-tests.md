@@ -28,8 +28,10 @@ destinations. Record the date, devices and OS versions with each run.
   card. Expected: bold, lists and tables kept; no link, colour or asterisk; the lines of the PDF joined.
 - [ ] **Copying a card.** Copy text from a card, in the editor and in review, and paste it in Notes. Expected: plain
   text.
-- [ ] **Launch screen.** After adding the app to the home screen again, open it. Expected: a small icon in the middle
-  of a plain screen, light or dark as the device.
+- [ ] **Launch screen.** On a test device that never had the app, add it to the home screen and open it. Expected: a
+  small icon in the middle of a plain screen, light or dark as the device. An app installed earlier may keep its
+  former icon and launch screen: that is harmless. Never ask anyone to remove the app to refresh them, since removing
+  it erases a library that has no backup.
 
 ## Sign-in and destinations
 

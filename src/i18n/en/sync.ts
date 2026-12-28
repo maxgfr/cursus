@@ -49,7 +49,8 @@ export const sync = {
       '{count} changes from other devices need an update of Cursus to be read. They’re kept here and applied after the update.',
   },
   mergeTitle: 'Merge two libraries?',
-  mergeBody: '{dest} holds a different library. Merging combines both here and on every device, and cannot be undone.',
+  mergeBody:
+    '“{dest}” already holds a library. Merge to get it back on this device: everything in the backup and everything here is kept, on all your devices. A merge cannot be undone.',
   mergeYes: 'Merge libraries',
   statePaused: 'Paused',
   stateWorkspace: 'Holds another library: waiting for your answer',

@@ -40,7 +40,7 @@ type Question = { dest: string; local: string | null; remote: string[] }
  */
 export function useWorkspaceConfirm() {
   const t = useT()
-  const { setWorkspaceConfirmer } = useSync()
+  const { setWorkspaceConfirmer, status } = useSync()
   const [q, setQ] = useState<Question | null>(null)
   const answer = useRef<((yes: boolean) => void) | null>(null)
 
@@ -64,9 +64,12 @@ export function useWorkspaceConfirm() {
     setQ(null)
   }
 
+  // The question carries the destination's id: the person knows it by its name.
+  const dest = status?.dests.find((d) => d.id === q?.dest)?.label ?? q?.dest ?? ''
+
   return (
     <Sheet open={q !== null} title={t('sync.mergeTitle')} onClose={() => reply(false)}>
-      <p className={styles.prose}>{t('sync.mergeBody', { dest: q?.dest ?? '' })}</p>
+      <p className={styles.prose}>{t('sync.mergeBody', { dest })}</p>
       <div className={styles.actions}>
         <Button variant="primary" onClick={() => reply(true)}>
           {t('sync.mergeYes')}

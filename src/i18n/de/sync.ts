@@ -54,7 +54,7 @@ export const sync = {
   },
   mergeTitle: 'Zwei Bibliotheken zusammenführen?',
   mergeBody:
-    '{dest} enthält eine andere Bibliothek. Beim Zusammenführen werden beide hier und auf allen Geräten vereint; das lässt sich nicht rückgängig machen.',
+    '„{dest}“ enthält bereits eine Bibliothek. Führe sie zusammen, um sie auf dieses Gerät zurückzuholen: Alles aus der Sicherung und alles von hier bleibt erhalten, auf allen deinen Geräten. Das lässt sich nicht rückgängig machen.',
   mergeYes: 'Bibliotheken zusammenführen',
   statePaused: 'Pausiert',
   stateWorkspace: 'Enthält eine andere Bibliothek: wartet auf deine Antwort',
