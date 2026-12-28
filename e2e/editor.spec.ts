@@ -105,7 +105,7 @@ test('typed shortcuts: a heading, a quote, a task from [ ]; Backspace takes the 
   expect(errors).toEqual([])
 })
 
-test('formatted text pasted from a page arrives as Markdown; « Show Markdown » is remembered on this device', async ({
+test('formatted text pasted from a page arrives as Markdown, a link as its text; « Show Markdown » is remembered on this device', async ({
   page,
 }) => {
   const errors = watchErrors(page)
@@ -124,11 +124,11 @@ test('formatted text pasted from a page arrives as Markdown; « Show Markdown »
   await expect(editor).toHaveText('Some bold and it, see this.')
 
   await showMarkdown(page, editor, true)
-  await expect(editor).toHaveText('Some **bold** and *it*, see [this](https://e.com).')
+  await expect(editor).toHaveText('Some **bold** and *it*, see this.')
   // The formatting buttons wait while the Markdown is shown.
   await expect(page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Bold' })).toBeDisabled()
   await page.reload()
-  await expect(editor).toHaveText('Some **bold** and *it*, see [this](https://e.com).')
+  await expect(editor).toHaveText('Some **bold** and *it*, see this.')
   await showMarkdown(page, editor, false)
   await expect(editor).toHaveText('Some bold and it, see this.')
   expect(errors).toEqual([])

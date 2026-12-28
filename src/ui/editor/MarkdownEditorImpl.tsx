@@ -23,6 +23,8 @@ import { noteError } from '../../screens/settings/Diagnostic/recent.ts'
 import { IconButton } from '../components/IconButton.tsx'
 import { revealCaret } from '../shell/revealCaret.ts'
 import { applyStep, planWrite } from './aiWrite.ts'
+import { inCode, visibleText } from './clipboard.ts'
+import { HTML_TYPE, MARKDOWN_TYPE } from './clipboardTypes.ts'
 import { type Anchor, LinkPopover, MathPopover, TablePopover } from './EditorPopover.tsx'
 import {
   activeFormats,
@@ -99,8 +101,9 @@ function view(source: boolean, labels: LiveLabels, options: LiveOptions, actions
   return source ? sourcePhotos() : livePreview(labels, options, actions)
 }
 
-/** Pasted HTML worth keeping as formatting (a plain run of text pastes as text). */
-const RICH = /<(b|strong|i|em|s|del|h[1-6]|ul|ol|li|a\s|table|blockquote|code|pre|img)\b/i
+/** Pasted HTML worth reading for its formatting (a plain run of text pastes as text). */
+const RICH =
+  /<(b|strong|i|em|s|del|mark|h[1-6]|ul|ol|li|table|blockquote|code|pre)\b|font-weight:\s*(bold|[6-9]00)|font-style:\s*italic|MsoListParagraph/i
 
 /** What a popover is editing: where it sits in the text, and what it shows. */
 type Editing =
@@ -310,6 +313,8 @@ export default function MarkdownEditorImpl({
       if (v) openTableAt.current(v, at)
     },
   })
+  /** Adds photos to the text; null where the text takes none. */
+  const addPhotosNow = useRef<((files: File[]) => void) | null>(null)
   const openLinkAt = useRef(openLink)
   openLinkAt.current = openLink
   const openMathAt = useRef(openMath)
@@ -332,6 +337,78 @@ export default function MarkdownEditorImpl({
       timeout: number
     } | null = null
 
+    /**
+     * What is pasted goes in at once as plain text, then reads as it was meant to (`pastedHtml`, `pastedText`): its
+     * words and emphasis, without links, colours or a PDF's line breaks. Two steps, so one undo gives the plain text
+     * back; and without the converter (offline, not loaded yet) the text is there all the same.
+     */
+    const paste = (e: ClipboardEvent, ed: EditorView): boolean => {
+      const data = e.clipboardData
+      if (!data || ed.state.readOnly) return false
+      const { main } = ed.state.selection
+      const put = (insert: string) => {
+        e.preventDefault()
+        ed.dispatch(ed.state.replaceSelection(insert), { scrollIntoView: true, userEvent: 'input.paste' })
+      }
+      const plain = data.getData('text/plain').replace(/\r\n?/g, '\n')
+      // A picture alone (a screenshot of a course) goes into the text; the page has no other use for it here.
+      const pictures = [...data.files].filter((f) => f.type.startsWith('image/'))
+      if (pictures.length > 0 && plain.trim() === '' && addPhotosNow.current !== null) {
+        e.preventDefault()
+        e.stopPropagation()
+        addPhotosNow.current(pictures)
+        return true
+      }
+      if (inCode(ed.state, main.head) || ed.state.selection.ranges.length > 1) return false
+      const own = data.getData(MARKDOWN_TYPE)
+      if (own !== '') {
+        put(own)
+        return true
+      }
+      const html = data.getData(HTML_TYPE) || data.getData('text/html')
+      const rich = RICH.test(html)
+      if (!rich && plain === '') return false
+      const from = main.from
+      undoManager.stopCapturing()
+      put(plain)
+      undoManager.stopCapturing()
+      void import('../../core/content/paste').then(
+        ({ pastedHtml, pastedText }) => {
+          const read = rich ? pastedHtml(html) : pastedText(plain)
+          // Still there as pasted, or it is the student's by now.
+          if (gone || read === '' || read === plain || ed.state.sliceDoc(from, from + plain.length) !== plain) return
+          const to = from + plain.length
+          const changes = ed.state.changes({ from, to, insert: read })
+          const { head } = ed.state.selection.main
+          ed.dispatch({
+            changes,
+            selection: EditorSelection.cursor(
+              head >= from && head <= to ? from + read.length : changes.mapPos(head, 1),
+            ),
+            scrollIntoView: true,
+            userEvent: 'input.paste',
+          })
+          undoManager.stopCapturing()
+        },
+        (error: unknown) => noteError('editor.paste', error),
+      )
+      return true
+    }
+    /** Other apps get the text as it reads; pasted back in an editor of the app, it keeps its formatting. */
+    const copy = (e: ClipboardEvent, ed: EditorView): boolean => {
+      const { main, ranges } = ed.state.selection
+      if (sourceNow.current || !e.clipboardData || main.empty || ranges.length > 1) return false
+      e.preventDefault()
+      e.clipboardData.clearData()
+      e.clipboardData.setData('text/plain', visibleText(ed.state, main.from, main.to, clozeNow.current))
+      e.clipboardData.setData(MARKDOWN_TYPE, ed.state.sliceDoc(main.from, main.to))
+      if (e.type === 'cut' && !ed.state.readOnly) {
+        ed.dispatch(ed.state.replaceSelection(''), { scrollIntoView: true, userEvent: 'delete.cut' })
+      }
+      return true
+    }
+
+    let gone = false
     let shown = ''
     const v = new EditorView({
       parent,
@@ -388,19 +465,10 @@ export default function MarkdownEditorImpl({
             shown = key
             setActive(now)
           }),
-          // Formatted text pasted from a page or a document arrives as Markdown; plain text stays plain. The
-          // editor's own copy is its Markdown, as text.
           EditorView.domEventHandlers({
-            paste(e, ed) {
-              const html = e.clipboardData?.getData('text/html') ?? ''
-              if (!RICH.test(html)) return false
-              e.preventDefault()
-              void import('../../core/anki/htmlToMd').then(({ turndownConverter }) => {
-                const md = turndownConverter(html).trim()
-                ed.dispatch(ed.state.replaceSelection(md), { scrollIntoView: true, userEvent: 'input.paste' })
-              })
-              return true
-            },
+            paste: (e, ed) => paste(e, ed),
+            copy: (e, ed) => copy(e, ed),
+            cut: (e, ed) => copy(e, ed),
           }),
         ],
       }),
@@ -489,6 +557,7 @@ export default function MarkdownEditorImpl({
       })
     }
     return () => {
+      gone = true
       stopWriting()
       writer?.(null)
       v.destroy()
@@ -583,6 +652,8 @@ export default function MarkdownEditorImpl({
       },
     )
   }
+
+  addPhotosNow.current = photos === undefined ? null : addPhotos
 
   return (
     <div className={styles.frame}>

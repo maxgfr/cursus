@@ -1,6 +1,7 @@
 import { type ReactNode, Suspense, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { lazyChunk, nothing } from './app/lazyChunk.tsx'
+import { usePlainCopy } from './app/plainCopy.ts'
 import { HashRouter, Routes } from './app/router.tsx'
 import { isFocusRoute } from './app/routes.ts'
 import { SaveBanner } from './app/SaveBanner.tsx'
@@ -122,6 +123,7 @@ function LocaleBoot({ children }: { children: ReactNode }) {
 }
 
 function AppShell() {
+  usePlainCopy()
   const [location] = useLocation()
   const { courses } = useStudy()
   return (
