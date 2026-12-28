@@ -39,6 +39,17 @@ describe('text copied from a page, Word or Google Docs', () => {
     ['words that are Markdown already', '<p>un **mot.** et <b>x</b></p>', 'un **mot.** et **x**'],
     ['stars that mean nothing stay stars', '<p><b>a</b> 2*3*4</p>', '**a** 2\\*3\\*4'],
     ['code is kept as written', '<p><b>a</b> <code>**x**</code></p>', '**a** `**x**`'],
+    [
+      'exponents and indices',
+      '<p><b>E</b> = mc<sup>2</sup>, H<sub>2</sub>O, 1<sup>er</sup></p>',
+      '**E** = mc², H₂O, 1er',
+    ],
+    ['an address as written', '<p><b>x</b> https://e.com/a_b_c</p>', '**x** https://e.com/a_b_c'],
+    [
+      'a list in a cell',
+      '<table><tr><td>a</td><td>b</td></tr><tr><td><ul><li>x</li><li>y</li></ul></td><td>1<br>2</td></tr></table>',
+      '| a | b |\n| --- | --- |\n| x • y | 1 2 |',
+    ],
     ['a heading in bold', '<h2><b>Titre</b></h2><p>x</p>', '## **Titre**\n\nx'],
   ]
   for (const [name, html, md] of cases) test(name, () => expect(pastedHtml(html)).toBe(md))

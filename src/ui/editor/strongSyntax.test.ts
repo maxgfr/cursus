@@ -43,6 +43,7 @@ const BOLD: readonly [doc: string, bold: readonly string[]][] = [
   ['**Le `code`.**Suite', ['Le code.']],
   ['**100 %**de', ['100 %']],
   ['**a**"b"**c**', ['a', 'c']],
+  ['**ab***c*', ['ab']],
   // Already read as bold, or not bold at all: as before.
   ['**Fin.** Suite', ['Fin.']],
   ['un **mot** simple', ['mot']],

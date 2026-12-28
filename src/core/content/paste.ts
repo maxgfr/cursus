@@ -45,6 +45,19 @@ const WORD_ITEM = /^\s*(?:([·•o§▪–\uF0B7\uF0A7-])|(\d+|[a-z])[.)])[\s\u0
 
 const INLINE = ['B', 'STRONG', 'I', 'EM', 'S', 'DEL', 'STRIKE', 'MARK', 'SPAN', 'FONT', 'U'] as const
 
+const RAISED: Readonly<Record<string, string>> = Object.fromEntries(
+  [...'0123456789+-=()ni'].map((c, i) => [c, [...'⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ'][i] ?? c]),
+)
+const LOWERED: Readonly<Record<string, string>> = Object.fromEntries(
+  [...'0123456789+-=()'].map((c, i) => [c, [...'₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎'][i] ?? c]),
+)
+
+/** An exponent or an index in its own characters (m², H₂O), when they all exist; as its text otherwise. */
+function shifted(content: string, characters: Readonly<Record<string, string>>): string {
+  const text = [...content.replace(/−/g, '-')]
+  return text.every((c) => characters[c] !== undefined) ? text.map((c) => characters[c]).join('') : content
+}
+
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' })
   // Word and web pages carry their style sheets along: never text.
@@ -53,6 +66,8 @@ function service(): TurndownService {
     filter: (node) => (INLINE as readonly string[]).includes(node.nodeName),
     replacement: (content, node) => wrap(content, runsOf(node)),
   })
+  td.addRule('exponent', { filter: 'sup', replacement: (content) => shifted(content, RAISED) })
+  td.addRule('index', { filter: 'sub', replacement: (content) => shifted(content, LOWERED) })
   td.addRule('link', { filter: 'a', replacement: (content) => content })
   td.addRule('picture', {
     filter: 'img',
@@ -86,7 +101,13 @@ function service(): TurndownService {
   })
   td.addRule('cell', {
     filter: ['td', 'th'],
-    replacement: (content) => `${content.trim().replace(/\s*\n\s*/g, ' ')}${CELL}`,
+    // A cell is one line: its list's items follow one another.
+    replacement: (content) =>
+      `${content
+        .trim()
+        .replace(/^- /, '')
+        .replace(/\s*\n\s*- /g, ' • ')
+        .replace(/\s*\n\s*/g, ' ')}${CELL}`,
   })
   td.addRule('row', { filter: 'tr', replacement: (content) => `${content.trim()}${ROW}` })
   td.addRule('table', {
@@ -162,11 +183,15 @@ export function pastedHtml(html: string): string {
     literal.escape = (s) => s
   }
   const read = (WRITTEN.test(words) ? literal : reading).turndown(body)
-  return RUNS.reduce(writeRun, read)
-    .replace(PRIVATE, '')
-    .replace(/[ \t]+$/gm, (spaces) => (spaces === '  ' ? spaces : ''))
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return (
+    RUNS.reduce(writeRun, read)
+      .replace(PRIVATE, '')
+      // An address is not Markdown: escaped, it would lead elsewhere.
+      .replace(/https?:\/\/\S+/g, (url) => url.replace(/\\(?=[_*~[\]`])/g, ''))
+      .replace(/[ \t]+$/gm, (spaces) => (spaces === '  ' ? spaces : ''))
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }
 
 const LIGATURES: Readonly<Record<string, string>> = { ﬀ: 'ff', ﬁ: 'fi', ﬂ: 'fl', ﬃ: 'ffi', ﬄ: 'ffl', ﬅ: 'st', ﬆ: 'st' }

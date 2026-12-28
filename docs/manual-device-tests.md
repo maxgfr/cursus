@@ -17,6 +17,20 @@ destinations. Record the date, devices and OS versions with each run.
 - [ ] **Data present after 8 days.** Leave the installed app unopened for 8 days on iPhone and iPad.
   Expected: on reopening, the library is intact without restoring from a destination.
 
+## Writing cards
+
+- [ ] **Typing with the keyboard up.** On iPhone, and on iPad full screen then in Split View, write in the back of a
+  card with a long text. Expected: the page does not move at each letter; the caret stays above the keyboard and
+  below the formatting bar.
+- [ ] **Scrolling with the caret in the text.** Keyboard up, scroll the card up and down. Expected: the page follows
+  the finger and is not pulled back to the caret.
+- [ ] **Pasting from a course.** Copy from Safari, Word or Pages, Google Docs and a PDF in Split View, and paste in a
+  card. Expected: bold, lists and tables kept; no link, colour or asterisk; the lines of the PDF joined.
+- [ ] **Copying a card.** Copy text from a card, in the editor and in review, and paste it in Notes. Expected: plain
+  text.
+- [ ] **Launch screen.** After adding the app to the home screen again, open it. Expected: a small icon in the middle
+  of a plain screen, light or dark as the device.
+
 ## Sign-in and destinations
 
 - [ ] **OAuth in standalone mode.** In the installed app on iPhone, connect Google Drive, then Dropbox, then
