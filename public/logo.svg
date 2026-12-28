@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cursus">
-  <rect width="64" height="64" rx="14" fill="#2563eb"/>
-  <path d="M43.3 21.6A15 15 0 1 0 43.3 42.4" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="32" cy="32" r="4.5" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Cursus">
+  <rect width="512" height="512" rx="114" fill="#2563eb"/>
+  <rect x="172" y="120" width="208" height="248" rx="34" fill="#ffffff" opacity="0.4" transform="rotate(10 276 244)"/>
+  <rect x="140" y="132" width="208" height="248" rx="34" fill="#ffffff"/>
+  <path d="M280.5 218.8A50 50 0 1 0 280.5 293.2" fill="none" stroke="#2563eb" stroke-width="22" stroke-linecap="round"/>
 </svg>
