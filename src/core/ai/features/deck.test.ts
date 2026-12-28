@@ -316,6 +316,42 @@ describe('deckQuestions', () => {
     expect(seeing.doGenerateCalls).toHaveLength(1)
   })
 
+  test('answers in bullet points and own instructions reach the model; its list marks become Markdown ones', async () => {
+    const model = seqModel([
+      {
+        questions: [
+          q(1, 'qa', 'What does osmosis need?', '• a membrane\n• a gradient'),
+          q(1, 'cloze', 'Osmosis\n\n– moves {{c1::water}}\n– needs no energy', ''),
+        ],
+      },
+    ])
+    const input = { sourceId: 'src-deck', units: UNITS, perUnit: 2 }
+    const writing = { answers: 'bullets' as const, instructions: 'End with an example.' }
+    const out = await deckQuestions(ctx(model), { ...input, writing })
+    expect(out.questions.map((c) => [c.front, c.back])).toEqual([
+      ['What does osmosis need?', '- a membrane\n- a gradient'],
+      ['Osmosis\n\n- moves {{c1::water}}\n- needs no energy', ''],
+    ])
+    const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt)
+    expect(sent).toContain('Write every answer as a Markdown bullet list')
+    expect(sent).toContain('A \\"cloze\\" text is a list too')
+    expect(sent).toContain('End with an example.')
+    // Longer answers are counted in the price shown.
+    const cost = (w?: typeof writing) =>
+      estimateDeckQuestionsCost(INFO, { ...input, ...(w ? { writing: w } : {}) }).cost
+    expect(cost(writing)).toBeGreaterThan(cost())
+  })
+
+  test('without a choice, answers stay short and nothing speaks of instructions', async () => {
+    const model = seqModel([{ questions: [q(1, 'qa', 'Range?', '– 5 to 10')] }])
+    const out = await deckQuestions(ctx(model), { sourceId: 'src-deck', units: UNITS, perUnit: 1 })
+    expect(out.questions[0]?.back).toBe('– 5 to 10')
+    const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt)
+    expect(sent).toContain('Answers are short.')
+    expect(sent).not.toContain('bullet list')
+    expect(sent).not.toContain('own instructions')
+  })
+
   test('questions cite their unit; malformed ones and invalid units are dropped, quotes verified', async () => {
     const events: AiUsageEvent[] = []
     const model = seqModel([

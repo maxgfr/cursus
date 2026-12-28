@@ -4,6 +4,14 @@
  * dedupes the drafts against the course (as « Générer » does) and saves only what the student confirms.
  * Usage is reported through `ctx.onUsage` as `photoToCards`.
  */
+import {
+  answerRule,
+  type CardWriting,
+  CLOZE_BULLETS,
+  DEFAULT_CARD_WRITING,
+  instructionRules,
+  writtenAnswer,
+} from '../cardWriting'
 import type { CatalogModel } from '../catalogTrim'
 import type { FeatureCtx } from '../client'
 import { type CardDraft, generateCardsSchema } from '../schemas'
@@ -17,6 +25,8 @@ export interface PhotoToCardsInput {
   photos: readonly PhotoForCards[]
   count: number
   allowCloze?: boolean
+  /** The form of the answers and the student's own instructions; short answers by default. */
+  writing?: CardWriting
   courseTitle?: string
 }
 
@@ -34,12 +44,16 @@ export async function photoToCards(ctx: FeatureCtx, input: PhotoToCardsInput): P
     input.allowCloze === false
       ? 'Only use kind "basic".'
       : 'Use kind "cloze" with {{c1::...}} deletions for facts and definitions, "basic" otherwise.'
+  const writing = input.writing ?? DEFAULT_CARD_WRITING
   const system = [
     'You write atomic, unambiguous spaced-repetition flashcards from photos of course material',
-    '(tables, slides, handwritten notes, diagrams): one fact per card, short answers, nothing the photos do not show.',
+    '(tables, slides, handwritten notes, diagrams): one fact per card, nothing the photos do not show.',
     kinds,
+    answerRule(writing),
+    ...(writing.answers === 'bullets' && input.allowCloze !== false ? [CLOZE_BULLETS] : []),
     PHOTOS_RULE,
     'Set sourceRef.sourceId to the id of the photo a card comes from; never set a page.',
+    ...instructionRules(writing),
     `Write in ${ctx.language}.`,
   ].join('\n')
   const course = input.courseTitle ? `Course: ${fence(input.courseTitle)}\n` : ''
@@ -54,9 +68,9 @@ export async function photoToCards(ctx: FeatureCtx, input: PhotoToCardsInput): P
   const cards: CardDraft[] = []
   for (const c of out.cards) {
     if (input.allowCloze === false && c.kind !== 'basic') continue
-    const front = c.front.trim()
+    const front = c.kind === 'cloze' ? writtenAnswer(c.front.trim(), writing) : c.front.trim()
     if (front === '') continue
-    const card: CardDraft = { kind: c.kind, front, back: c.back.trim() }
+    const card: CardDraft = { kind: c.kind, front, back: writtenAnswer(c.back.trim(), writing) }
     if (c.sourceRef && ids.has(c.sourceRef.sourceId)) card.sourceRef = { sourceId: c.sourceRef.sourceId }
     cards.push(card)
     if (cards.length === input.count) break

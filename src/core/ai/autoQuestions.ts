@@ -16,6 +16,7 @@ import type { Id, StudyScope } from '../contracts/workspace'
 import { AUTO_QUESTION_DEFAULTS, type NewDraft } from '../model/drafts'
 import type { CourseRecord, SourceRecord } from '../model/schema'
 import type { ModelWorkspace } from '../model/workspace'
+import { cardWritingOf } from './cardWriting'
 import type { CatalogModel } from './catalogTrim'
 import { type FeatureCtx, outputLanguage } from './client'
 import {
@@ -256,6 +257,7 @@ export function planRun(ws: ModelWorkspace, sourceId: Id, options?: JobOptions |
     perUnit: options?.perUnit ?? d.perUnit,
     types: options?.types ?? [...d.types],
     difficulty: options?.difficulty ?? d.difficulty,
+    writing: cardWritingOf(ws.prefs),
     courseTitle: course.title,
     deckTitle: source.title,
     isDuplicate: draftDuplicates(ws, sourceId),

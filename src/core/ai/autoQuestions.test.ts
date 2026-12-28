@@ -236,3 +236,18 @@ describe('auto questions: planning a run', () => {
     })
   })
 })
+
+describe('auto questions: how the student wants their cards', () => {
+  test('a run follows the synced choice; a value from another version falls back to short answers', () => {
+    const { ws, sourceId } = setup()
+    const writing = () => (planRun(ws, sourceId) as RunPlan).input.writing
+    expect(writing()).toEqual({ answers: 'short', instructions: '' })
+    ws.prefs.set('cardAnswers', 'bullets')
+    ws.prefs.set('cardInstructions', '  Always an example.  ')
+    expect(writing()).toEqual({ answers: 'bullets', instructions: 'Always an example.' })
+    ws.prefs.set('cardAnswers', 'mindmap' as 'bullets')
+    ws.prefs.set('cardInstructions', 'x'.repeat(5000))
+    expect(writing()?.answers).toBe('short')
+    expect(writing()?.instructions).toHaveLength(2000)
+  })
+})

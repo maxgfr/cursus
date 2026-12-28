@@ -1,3 +1,4 @@
+import { cardWritingOf } from '../../core/ai/cardWriting'
 import { explainCard } from '../../core/ai/features/explainCard'
 import { EXPLAIN_OUTPUT_TOKENS, explainQuestion } from '../../core/ai/features/explainQuestion'
 import { gradeAnswer } from '../../core/ai/features/gradeAnswer'
@@ -107,5 +108,5 @@ export async function improveRun(
   onPartial: (p: unknown) => void,
 ): Promise<CardImprovement> {
   const ctx = await d.ai.context(signal, d.ws.courses.get(courseId)?.language, cardText(card))
-  return improveCard({ ...ctx, onPartial }, card)
+  return improveCard({ ...ctx, onPartial }, { ...card, writing: cardWritingOf(d.ws.prefs) })
 }

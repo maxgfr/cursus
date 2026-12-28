@@ -174,6 +174,35 @@ test('slides: cards from one slide, or with some slides skipped, at a difficulty
   expect(sent).toContain('cover both ends')
 })
 
+test('cards written as the student asks: bullet points and own instructions, set once, in the settings or as cards are made', async ({
+  page,
+}) => {
+  const calls = await mockProvider(page)
+  await configureAi(page, LLM)
+  const cards = page.getByRole('region', { name: 'Cards written by AI' })
+  await expect(cards.getByRole('radio', { name: 'Short answer' })).toBeChecked()
+  await cards.getByRole('radio', { name: 'Bullet points' }).check({ force: true })
+  await cards.getByLabel('Your instructions').fill('Always end with an example.')
+  await expect(cards.getByText(/^Saved\. The next cards follow it/)).toBeVisible()
+  await page.reload()
+  await expect(cards.getByRole('radio', { name: 'Bullet points' })).toBeChecked()
+  await expect(cards.getByLabel('Your instructions')).toHaveValue('Always end with an example.')
+
+  await openImport(page, 'Biology')
+  await page.getByLabel('Add files').setInputFiles(join(DECKS, 'slides.pptx'))
+  await expect(page.getByRole('heading', { level: 1, name: 'Cell Biology 101' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Cards: Slide 2' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Create cards' })
+  await expect(sheet.getByRole('radio', { name: 'Bullet points' })).toBeChecked()
+  await expect(sheet.getByText('Your own instructions apply too.')).toBeVisible()
+  await submitCardGeneration(sheet)
+  await expect(page.getByRole('heading', { level: 1, name: 'Suggested cards' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('region', { name: /^Slide 2 \(2\)$/ })).toBeVisible()
+  const sent = textOf(calls.questions.at(-1) as Body)
+  expect(sent).toContain('Markdown bullet list')
+  expect(sent).toContain('Always end with an example.')
+})
+
 test('slides: preview, cards for a range of slides, reviewed by slide in Suggested cards, then added with their citations', async ({
   page,
 }) => {

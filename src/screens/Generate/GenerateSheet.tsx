@@ -11,6 +11,7 @@ import type { Id, StudyScope } from '../../core/contracts/workspace'
 import type { SourceRecord } from '../../core/model/schema'
 import { formatUsd } from '../../i18n/format.ts'
 import { useLocale, useT } from '../../i18n/react.tsx'
+import { CardAnswersChoice } from '../../ui/ai/CardWriting.tsx'
 import { Button } from '../../ui/components/Button.tsx'
 import { Segmented } from '../../ui/components/Segmented.tsx'
 import { Sheet } from '../../ui/components/Sheet.tsx'
@@ -429,6 +430,7 @@ function GenerateForm({ at, onDone }: { at: GenerateAt; onDone: () => void }) {
           </label>
         ))}
       </fieldset>
+      <CardAnswersChoice onLeave={onDone} />
       <Segmented<DifficultyMix>
         label={t('ai.deckDifficulty')}
         value={difficulty}

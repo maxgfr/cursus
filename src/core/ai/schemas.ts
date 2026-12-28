@@ -139,8 +139,8 @@ export const deckQuestionSchema = z.object({
   difficulty: z.enum(['easy', 'medium', 'hard']),
   front: z
     .string()
-    .describe('qa: the question; cloze: the full sentence with {{c1::hidden}} deletions; explain: the prompt'),
-  back: z.string().describe('qa: the short answer; cloze: empty; explain: a model answer in a few sentences'),
+    .describe('qa: the question; cloze: the full text with {{c1::hidden}} deletions; explain: the prompt'),
+  back: z.string().describe('qa: the answer; cloze: empty; explain: a model answer; in the form asked for'),
   quote: z.string().optional().describe('a short passage of the unit, copied verbatim, that supports the answer'),
 })
 export type DeckQuestionDraft = z.infer<typeof deckQuestionSchema>

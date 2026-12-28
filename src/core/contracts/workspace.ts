@@ -70,6 +70,8 @@ export interface NewReview {
   p?: true
 }
 export type Review = (NewReview & { id: Id; dev: string }) | { id: Id; voids: Id }
+/** The form of the answers on cards an AI writes: a short answer, or its points as a list. */
+export type CardAnswers = 'short' | 'bullets'
 export interface Prefs {
   locale: 'en' | 'de' | 'fr'
   theme: 'system' | 'light' | 'dark'
@@ -77,6 +79,9 @@ export interface Prefs {
   desiredRetention: number
   /** Whether the AI's entry points show at all: off, the app looks as it does with no model (its settings kept). */
   aiFeatures: boolean
+  cardAnswers: CardAnswers
+  /** The student's own instructions for the cards an AI writes. */
+  cardInstructions: string
 }
 export type Scope =
   | 'courses'

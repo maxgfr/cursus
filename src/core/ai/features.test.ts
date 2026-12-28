@@ -170,6 +170,19 @@ describe('features', () => {
     expect(system).toContain('Write in German.')
   })
 
+  test('improveCard writes the answer in points when the student works that way', async () => {
+    const model = jsonModel({ front: 'Role of X?', back: '• one\n• two', rationale: 'clearer' })
+    const card = { front: 'X?', back: 'one, two', kind: 'basic' as const }
+    const out = await improveCard(ctxFor(model), {
+      ...card,
+      writing: { answers: 'bullets', instructions: 'Use my own words.' },
+    })
+    expect(out.back).toBe('- one\n- two')
+    const { system } = sentPrompt(model)
+    expect(system).toContain('Markdown bullet list')
+    expect(system).toContain('Use my own words.')
+  })
+
   test('explainBack scores the explanation against the sources', async () => {
     const model = jsonModel({ score: 60, strengths: ['s'], gaps: ['membrane'], misconceptions: [], feedback: 'ok' })
     const out = await explainBack(ctxFor(model), { topic: 'osmosis', explanation: 'water moves', chunks: CHUNKS })

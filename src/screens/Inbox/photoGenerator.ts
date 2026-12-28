@@ -45,6 +45,7 @@ export function photoGenerator(rt: Runtime): QuestionGenerator {
         photos: [{ photoId: input.sourceId, image, ...(photo.caption ? { caption: photo.caption } : {}) }],
         count: fixedQuestionCount(input.perUnit),
         allowCloze: input.types === undefined || input.types.includes('cloze'),
+        ...(input.writing ? { writing: input.writing } : {}),
         ...(input.courseTitle ? { courseTitle: input.courseTitle } : {}),
       })
       const seen = new CardTextIndex(input.existing ?? [])

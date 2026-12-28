@@ -166,6 +166,19 @@ describe('photoToCards', () => {
     ],
   }
 
+  test('writes its answers in points, to the instructions given', async () => {
+    const model = jsonModel({ cards: [{ kind: 'basic', front: 'Steps?', back: '• one\n• two' }] })
+    const cards = await photoToCards(visionCtx(model), {
+      photos: [{ photoId: 'p1', image: JPEG }],
+      count: 1,
+      writing: { answers: 'bullets', instructions: 'Name the organ first.' },
+    })
+    expect(cards[0]?.back).toBe('- one\n- two')
+    const { system } = sentPrompt(model)
+    expect(system).toContain('Markdown bullet list')
+    expect(system).toContain('Name the organ first.')
+  })
+
   test('drafts cards from several photos, citing only those photos', async () => {
     const events: AiUsageEvent[] = []
     const model = jsonModel(CARDS)

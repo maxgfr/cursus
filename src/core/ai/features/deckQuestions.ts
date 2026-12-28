@@ -12,6 +12,14 @@
  * `resume` skips the units already done. `ctx.signal` cancels. Show `estimateDeckQuestionsCost` first.
  * Usage is reported as `generateCards` unless `feature` says otherwise.
  */
+import {
+  answerRule,
+  type CardWriting,
+  CLOZE_BULLETS,
+  DEFAULT_CARD_WRITING,
+  instructionRules,
+  writtenAnswer,
+} from '../cardWriting'
 import type { CatalogModel } from '../catalogTrim'
 import type { FeatureCtx } from '../client'
 import { type CostEstimate, estimateCost } from '../cost'
@@ -57,6 +65,8 @@ export function fixedQuestionCount(count: QuestionCount): number {
 }
 /** Answer tokens per question, for estimates and output limits. */
 export const QUESTION_OUTPUT_TOKENS = 110
+/** The same for an answer in points, or written to the student's own instructions, which may ask for more. */
+export const LONG_QUESTION_OUTPUT_TOKENS = 220
 /** Units per call at most: few enough that each gets the model's attention. */
 export const UNITS_PER_CALL = 6
 
@@ -89,6 +99,8 @@ export interface DeckQuestionsInput {
   /** At least one; default all. */
   types?: readonly QuestionType[]
   difficulty?: DifficultyMix
+  /** The form of the answers and the student's own instructions; short answers by default. */
+  writing?: CardWriting
   courseTitle?: string
   deckTitle?: string
   /** Key notions from `readDeck`, so questions use the deck's terms. */
@@ -182,7 +194,7 @@ export class CardTextIndex {
 // Prompt
 
 const TYPE_RULES: Readonly<Record<QuestionType, string>> = {
-  qa: '"qa": a precise question and its short answer.',
+  qa: '"qa": a precise question and its answer.',
   cloze: '"cloze": one sentence from the material with the key term(s) hidden as {{c1::term}}; back is empty.',
   explain:
     '"explain": ask the student to explain an idea in their own words (« Explain in your own words … »); ' +
@@ -225,18 +237,28 @@ function countRule(input: DeckQuestionsInput): string {
   )
 }
 
+/** Answer tokens per question, by the form asked for. */
+function questionTokens(input: DeckQuestionsInput): number {
+  const { answers, instructions } = input.writing ?? DEFAULT_CARD_WRITING
+  return answers === 'bullets' || instructions !== '' ? LONG_QUESTION_OUTPUT_TOKENS : QUESTION_OUTPUT_TOKENS
+}
+
 function questionSystem(input: DeckQuestionsInput, language: string): string {
   const types = typesOf(input)
+  const writing = input.writing ?? DEFAULT_CARD_WRITING
   return [
     'You write spaced-repetition questions on course material, unit by unit (a unit is a slide, a section or a page).',
     countRule(input),
     'Questions are atomic, unambiguous and answerable from the unit; never ask about the slide layout itself.',
     `Allowed types: ${types.map((t) => `"${t}"`).join(', ')}. Spread them across the questions.`,
     ...types.map((t) => TYPE_RULES[t]),
+    answerRule(writing),
+    ...(writing.answers === 'bullets' && types.includes('cloze') ? [CLOZE_BULLETS] : []),
     DIFFICULTY_RULES[input.difficulty ?? 'mixed'],
     'When possible, add in "quote" a short passage copied verbatim from the unit that supports the answer.',
     'Do not repeat the questions listed under "Existing cards".',
     UNITS_RULE,
+    ...instructionRules(writing),
     `Write the questions and answers in ${language}.`,
   ].join('\n')
 }
@@ -275,7 +297,7 @@ function questionPlan(info: CatalogModel, input: DeckQuestionsInput): { vision: 
   const batches = planDeckBatches(material, info, {
     overheadTokens: estimateTokens(questionSystem(input, 'English') + questionHead(input)),
     // Room for the most a unit may get, so a dense unit is never cut short.
-    outputTokensPerUnit: perUnitCap(input) * QUESTION_OUTPUT_TOKENS,
+    outputTokensPerUnit: perUnitCap(input) * questionTokens(input),
     maxUnits: UNITS_PER_CALL,
     vision,
   })
@@ -294,7 +316,7 @@ export interface DeckQuestionsEstimate extends CostEstimate {
 export function estimateDeckQuestionsCost(info: CatalogModel, input: DeckQuestionsInput): DeckQuestionsEstimate {
   const { vision, batches } = questionPlan(info, input)
   const overhead = estimateTokens(questionSystem(input, 'English') + questionHead(input))
-  const perUnitOut = perUnitOf(input) * QUESTION_OUTPUT_TOKENS
+  const perUnitOut = perUnitOf(input) * questionTokens(input)
   let inputTokens = 0
   let outputTokens = 0
   const units: { index: number; cost: number }[] = []
@@ -333,10 +355,11 @@ function toQuestion(
   unit: DeckUnitInput | undefined,
   types: readonly QuestionType[],
   sourceId: string,
+  writing: CardWriting,
 ): DeckQuestion | null {
   if (!unit || !types.includes(d.type)) return null
-  const front = d.front.trim()
-  const back = d.back.trim()
+  const front = d.type === 'cloze' ? writtenAnswer(d.front.trim(), writing) : d.front.trim()
+  const back = writtenAnswer(d.back.trim(), writing)
   if (front === '') return null
   if (d.type === 'cloze' ? !HAS_CLOZE.test(front) : back === '') return null
   const q: DeckQuestion = {
@@ -376,7 +399,7 @@ export async function deckQuestions(ctx: FeatureCtx, input: DeckQuestionsInput):
     })
     const kept = new Map<number, DeckQuestion[]>(batch.units.map((u) => [u.index, []]))
     for (const draft of out.questions) {
-      const q = toQuestion(draft, byIndex.get(draft.unit), types, input.sourceId)
+      const q = toQuestion(draft, byIndex.get(draft.unit), types, input.sourceId, input.writing ?? DEFAULT_CARD_WRITING)
       const list = q ? kept.get(q.unit) : undefined
       if (!q || !list) {
         invalid++

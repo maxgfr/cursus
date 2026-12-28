@@ -23,6 +23,7 @@ import { LOCAL_PROVIDER } from '../../../core/ai/local'
 import { usageEvent } from '../../../core/ai/usage'
 import { formatDate, formatUsd } from '../../../i18n/format.ts'
 import { useLocale, useT } from '../../../i18n/react.tsx'
+import { CardWritingSettings } from '../../../ui/ai/CardWriting.tsx'
 import { useAiShown } from '../../../ui/ai/ready.ts'
 import { Button } from '../../../ui/components/Button.tsx'
 import { Field } from '../../../ui/components/Field.tsx'
@@ -644,6 +645,13 @@ function Editor({ initial }: { initial: Loaded }) {
             <p className={styles.hint}>{t('ai.effortHint')}</p>
           </div>
         )}
+      </section>
+
+      <section className={styles.stack} aria-labelledby="ai-group-cards">
+        <h2 id="ai-group-cards" className={list.groupTitle}>
+          {t('ai.groupCards')}
+        </h2>
+        <CardWritingSettings />
       </section>
 
       <section className={styles.stack} aria-labelledby="ai-group-usage">

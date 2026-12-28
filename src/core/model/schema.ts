@@ -213,4 +213,6 @@ export const PREF_DEFAULTS: Prefs = {
   dailyNewCards: 20,
   desiredRetention: 0.9,
   aiFeatures: true,
+  cardAnswers: 'short',
+  cardInstructions: '',
 }
